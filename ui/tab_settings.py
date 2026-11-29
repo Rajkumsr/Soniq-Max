@@ -2,13 +2,12 @@
 SONIQ MAX PRO — Settings Tab View Component.
 Unified System Audio Pipeline Engine selector (Direct Soniq Engine vs Equalizer APO),
 native VST engine controls, global system hotkeys, diagnostics, Windows startup toggle,
-and application info with zero duplication.
+and application info.
 """
-import os
 import webbrowser
 import customtkinter as ctk
 from constants import THEME, APO_DEFAULT_PATH, APP_GITHUB_URL, APP_ORGANIZATION
-from ui.fluent_effects import CollapsibleSection, FluentTooltip, stagger_cascade_entrance
+from ui.fluent_effects import CollapsibleSection, FluentTooltip
 
 
 class SettingsTab(ctk.CTkFrame):
@@ -24,183 +23,214 @@ class SettingsTab(ctk.CTkFrame):
 
         # Card 1: Unified System Audio Pipeline Engine & VST DSP
         self.c_engine = ctk.CTkFrame(
-            self.container, fg_color=THEME["card_bg"],
-            corner_radius=12, border_width=1, border_color=THEME["card_border"]
+            self.container,
+            fg_color=THEME["card_bg"],
+            corner_radius=12,
+            border_width=1,
+            border_color=THEME["card_border"],
         )
-        self.c_engine.pack(fill="x", pady=6)
+        self.c_engine.pack(fill="x", pady=(0, 8))
 
         eng_top = ctk.CTkFrame(self.c_engine, fg_color="transparent")
-        eng_top.pack(fill="x", padx=16, pady=(12, 6))
+        eng_top.pack(fill="x", padx=16, pady=(12, 8))
 
-        eng_title = ctk.CTkLabel(
-            eng_top, text="⚡ System Audio Pipeline Engine",
+        ctk.CTkLabel(
+            eng_top,
+            text="System audio pipeline",
             font=ctk.CTkFont(family="Segoe UI", size=13, weight="bold"),
-            text_color=THEME["accent_gold"]
-        )
-        eng_title.pack(side="left")
+            text_color=THEME["text_main"],
+        ).pack(side="left")
 
         self.lbl_engine_badge = ctk.CTkLabel(
-            eng_top, text="● DIRECT VST ACTIVE",
-            font=ctk.CTkFont(family="Segoe UI", size=10, weight="bold"),
+            eng_top,
+            text="● Equalizer APO active",
+            font=ctk.CTkFont(family="Consolas", size=11),
             text_color=THEME["accent_green"],
-            fg_color=THEME["pill_bg"],
-            corner_radius=6,
-            padx=8, pady=2
         )
         self.lbl_engine_badge.pack(side="right")
 
-        # Engine Mode Segmented Button
         sel_row = ctk.CTkFrame(self.c_engine, fg_color="transparent")
-        sel_row.pack(fill="x", padx=16, pady=(0, 10))
+        sel_row.pack(fill="x", padx=16, pady=(0, 8))
 
         self.seg_engine = ctk.CTkSegmentedButton(
             sel_row,
-            values=["🛠️ Equalizer APO Driver (Native VST)", "🚀 Direct Soniq Engine (No APO)"],
+            values=["Equalizer APO driver (Native VST)", "Direct Soniq Engine (No APO)"],
             command=self.on_engine_mode_selected,
             font=ctk.CTkFont(family="Segoe UI", size=11, weight="bold"),
-            selected_color=THEME["accent_green"],
-            selected_hover_color=THEME["accent_green"],
+            selected_color=THEME["accent_fill"],
+            selected_hover_color=THEME["btn_primary_hover"],
             unselected_color=THEME["bg_dark"],
             unselected_hover_color=THEME["pill_bg"],
-            corner_radius=8
+            text_color=THEME["text_main"],
+            text_color_disabled=THEME["text_subtle"],
+            corner_radius=8,
         )
         self.seg_engine.pack(fill="x")
 
         # Direct Soniq Engine Box
-        self.box_direct = ctk.CTkFrame(self.c_engine, fg_color=THEME["bg_dark"], corner_radius=8, border_width=1, border_color=THEME["card_border"])
+        self.box_direct = ctk.CTkFrame(
+            self.c_engine,
+            fg_color=THEME["bg_dark"],
+            corner_radius=8,
+            border_width=1,
+            border_color=THEME["card_border"],
+        )
         self.box_direct.pack(fill="x", padx=16, pady=(0, 12))
 
-        lbl_direct_desc = ctk.CTkLabel(
+        ctk.CTkLabel(
             self.box_direct,
             text=(
-                "• Intercepts Windows audio directly in RAM and passes samples through SoniqMaxDSP.dll.\n"
-                "• Equalizer APO is completely bypassed (no driver installation, reboots, or config file writes required).\n"
-                "• Psychoacoustic sub-harmonic bass, 2.8 kHz vocal presence, Haas 3D stereo, and peak brickwall limiting."
+                "• Intercepts Windows audio in RAM and processes samples through SoniqMaxDSP.dll\n"
+                "• Bypasses Equalizer APO with no driver installation or config file writes\n"
+                "• Includes sub-harmonic bass, 2.9 kHz vocal presence, spatial width, and 4 ms peak limiting"
             ),
-            font=ctk.CTkFont(family="Segoe UI", size=11), text_color=THEME["text_dim"], justify="left"
-        )
-        lbl_direct_desc.pack(anchor="w", padx=12, pady=(10, 6))
+            font=ctk.CTkFont(family="Segoe UI", size=11),
+            text_color=THEME["text_dim"],
+            justify="left",
+        ).pack(anchor="w", padx=12, pady=(12, 8))
 
         self.lbl_pipeline_flow = ctk.CTkLabel(
             self.box_direct,
-            text="Pipeline: [Detecting Endpoints...]",
-            font=ctk.CTkFont(family="Consolas", size=10, weight="bold"),
-            text_color=THEME["accent_gold"]
+            text="Pipeline: detecting endpoints",
+            font=ctk.CTkFont(family="Consolas", size=11),
+            text_color=THEME["accent_gold"],
         )
         self.lbl_pipeline_flow.pack(anchor="w", padx=12, pady=(0, 8))
 
-        # Direct Engine DSP Toggle & Status Row
         vst_toggle_row = ctk.CTkFrame(self.box_direct, fg_color="transparent")
-        vst_toggle_row.pack(fill="x", padx=12, pady=(0, 10))
+        vst_toggle_row.pack(fill="x", padx=12, pady=(0, 8))
 
         self.switch_vst = ctk.CTkSwitch(
             vst_toggle_row,
-            text="Enable Native VST Processing",
-            font=ctk.CTkFont(family="Segoe UI", size=11, weight="bold"),
+            text="Enable native VST processing",
+            font=ctk.CTkFont(family="Segoe UI", size=11),
             text_color=THEME["text_main"],
-            progress_color=THEME["accent_green"],
-            command=self.controller.toggle_vst
+            progress_color=THEME["accent_bronze"],
+            command=self.controller.toggle_vst,
         )
         self.switch_vst.pack(side="left", padx=(0, 12))
-        FluentTooltip(self.switch_vst, title="Toggle VST Processing", text="Instantly enables or bypasses the real-time C++17 DSP plugin.")
+        FluentTooltip(
+            self.switch_vst,
+            title="Native VST processing",
+            text="Enables or bypasses the real-time C++17 DSP plugin",
+        )
 
         self.vst_status_lbl = ctk.CTkLabel(
-            vst_toggle_row, text="✓ Active (SoniqMaxDSP.dll)",
-            font=ctk.CTkFont(family="Segoe UI", size=11, weight="bold"),
-            text_color=THEME["accent_green"]
+            vst_toggle_row,
+            text="Active (SoniqMaxDSP.dll)",
+            font=ctk.CTkFont(family="Consolas", size=11),
+            text_color=THEME["accent_green"],
         )
         self.vst_status_lbl.pack(side="left")
 
-        # Direct Engine Buttons
         direct_btns = ctk.CTkFrame(self.box_direct, fg_color="transparent")
         direct_btns.pack(fill="x", padx=12, pady=(0, 12))
 
         btn_restart_engine = ctk.CTkButton(
             direct_btns,
-            text="⚡ Restart Pipeline",
+            text="Restart pipeline",
             font=ctk.CTkFont(family="Segoe UI", size=11, weight="bold"),
             fg_color=THEME["btn_primary"],
-            text_color=THEME["bg_dark"],
+            text_color=THEME["accent_fg"],
             hover_color=THEME["btn_primary_hover"],
-            command=self.controller.restart_direct_engine
+            corner_radius=8,
+            height=32,
+            command=self.controller.restart_direct_engine,
         )
         btn_restart_engine.pack(side="left", padx=(0, 8))
-        FluentTooltip(btn_restart_engine, title="Restart Stream", text="Restarts the real-time audio pipeline and reconnects endpoints.")
+        FluentTooltip(btn_restart_engine, title="Restart stream", text="Restarts the audio pipeline and reconnects endpoints")
 
         self.btn_compile_vst = ctk.CTkButton(
             direct_btns,
-            text="🔨 Recompile VST",
+            text="Recompile VST",
             font=ctk.CTkFont(family="Segoe UI", size=11),
             fg_color=THEME["btn_secondary"],
-            text_color=THEME["accent_gold"],
+            text_color=THEME["text_main"],
             hover_color=THEME["btn_secondary_hover"],
             border_width=1,
-            border_color=THEME["card_border"],
-            command=self.controller.build_vst_plugin
+            border_color=THEME["pill_border"],
+            corner_radius=8,
+            height=32,
+            command=self.controller.build_vst_plugin,
         )
         self.btn_compile_vst.pack(side="left", padx=(0, 8))
-        FluentTooltip(self.btn_compile_vst, title="Build VST Plugin", text="Compiles SoniqMaxDSP.dll via vst/build_vst.bat.")
+        FluentTooltip(self.btn_compile_vst, title="Build VST plugin", text="Compiles SoniqMaxDSP.dll via vst/build_vst.bat")
 
         btn_sound_cpl_direct = ctk.CTkButton(
             direct_btns,
-            text="🔊 Windows Sound Settings",
+            text="Windows sound settings",
             font=ctk.CTkFont(family="Segoe UI", size=11),
             fg_color=THEME["pill_bg"],
             text_color=THEME["text_dim"],
             hover_color=THEME["btn_secondary_hover"],
             border_width=1,
             border_color=THEME["pill_border"],
-            command=self.controller.open_sound_cpl
+            corner_radius=8,
+            height=32,
+            command=self.controller.open_sound_cpl,
         )
         btn_sound_cpl_direct.pack(side="left")
-        FluentTooltip(btn_sound_cpl_direct, title="Windows Sound Control Panel", text="Set your default playback device to Virtual Cable for 100% system routing.")
+        FluentTooltip(btn_sound_cpl_direct, title="Windows Sound Control Panel", text="Set your default playback device to a virtual cable for direct routing")
 
         # Equalizer APO Box (shown only when APO mode is selected)
-        self.box_apo = ctk.CTkFrame(self.c_engine, fg_color=THEME["bg_dark"], corner_radius=8, border_width=1, border_color=THEME["card_border"])
+        self.box_apo = ctk.CTkFrame(
+            self.c_engine,
+            fg_color=THEME["bg_dark"],
+            corner_radius=8,
+            border_width=1,
+            border_color=THEME["card_border"],
+        )
 
-        apo_desc = ctk.CTkLabel(
+        ctk.CTkLabel(
             self.box_apo,
             text=(
-                f"• System Audio Driver: Equalizer APO ({APO_DEFAULT_PATH})\n"
-                "• Native Psychoacoustic DSP: SoniqMaxDSP.dll loaded directly in Realtek audio driver.\n"
-                "• Zero latency, zero virtual audio cables required, works system-wide across all apps & games."
+                f"• System audio driver: Equalizer APO ({APO_DEFAULT_PATH})\n"
+                "• Native DSP engine: SoniqMaxDSP.dll loaded directly inside Windows audio pipeline\n"
+                "• Zero virtual cables required; works system-wide across apps and games"
             ),
-            font=ctk.CTkFont(family="Segoe UI", size=11), text_color=THEME["text_dim"], justify="left"
-        )
-        apo_desc.pack(anchor="w", padx=12, pady=(10, 6))
+            font=ctk.CTkFont(family="Segoe UI", size=11),
+            text_color=THEME["text_dim"],
+            justify="left",
+        ).pack(anchor="w", padx=12, pady=(12, 8))
 
-        # APO VST DSP Mode Toggle Row
         vst_apo_row = ctk.CTkFrame(self.box_apo, fg_color="transparent")
-        vst_apo_row.pack(fill="x", padx=12, pady=(0, 10))
+        vst_apo_row.pack(fill="x", padx=12, pady=(0, 8))
 
         self.switch_vst_apo = ctk.CTkSwitch(
             vst_apo_row,
-            text="Enable Native VST Processing",
-            font=ctk.CTkFont(family="Segoe UI", size=11, weight="bold"),
+            text="Enable native VST processing",
+            font=ctk.CTkFont(family="Segoe UI", size=11),
             text_color=THEME["text_main"],
-            progress_color=THEME["accent_green"],
-            command=self.controller.toggle_vst
+            progress_color=THEME["accent_bronze"],
+            command=self.controller.toggle_vst,
         )
         self.switch_vst_apo.pack(side="left", padx=(0, 12))
-        FluentTooltip(self.switch_vst_apo, title="Toggle VST Processing", text="When ON: VST owns harmonics, clarity, spatializer, and limiter with zero duplicate filters. When OFF: falls back cleanly to APO-only filters.")
+        FluentTooltip(
+            self.switch_vst_apo,
+            title="Native VST processing",
+            text="When on, VST owns EQ, bass, clarity, spatializer, and limiter; when off, falls back to APO filters",
+        )
 
         self.vst_status_lbl_apo = ctk.CTkLabel(
-            vst_apo_row, text="✓ Active (SoniqMaxDSP.dll)",
-            font=ctk.CTkFont(family="Segoe UI", size=11, weight="bold"),
-            text_color=THEME["accent_green"]
+            vst_apo_row,
+            text="Active (SoniqMaxDSP.dll)",
+            font=ctk.CTkFont(family="Consolas", size=11),
+            text_color=THEME["accent_green"],
         )
         self.vst_status_lbl_apo.pack(side="left", padx=(0, 12))
 
         self.btn_compile_vst_apo = ctk.CTkButton(
             vst_apo_row,
-            text="🔨 Recompile VST",
+            text="Recompile VST",
             font=ctk.CTkFont(family="Segoe UI", size=11),
             fg_color=THEME["btn_secondary"],
-            text_color=THEME["accent_gold"],
+            text_color=THEME["text_main"],
             hover_color=THEME["btn_secondary_hover"],
             border_width=1,
-            border_color=THEME["card_border"],
-            command=self.controller.build_vst_plugin
+            border_color=THEME["pill_border"],
+            corner_radius=8,
+            height=28,
+            command=self.controller.build_vst_plugin,
         )
         self.btn_compile_vst_apo.pack(side="left")
 
@@ -208,143 +238,166 @@ class SettingsTab(ctk.CTkFrame):
         apo_btn_row.pack(fill="x", padx=12, pady=(0, 12))
 
         btn_sync = ctk.CTkButton(
-            apo_btn_row, 
-            text="⚡ Re-sync System Audio", 
-            font=ctk.CTkFont(family="Segoe UI", size=11, weight="bold"), 
-            fg_color=THEME["btn_primary"], 
-            text_color=THEME["bg_dark"], 
-            hover_color=THEME["btn_primary_hover"], 
-            command=self.controller.apply_to_system_audio
+            apo_btn_row,
+            text="Re-sync system audio",
+            font=ctk.CTkFont(family="Segoe UI", size=11, weight="bold"),
+            fg_color=THEME["btn_primary"],
+            text_color=THEME["accent_fg"],
+            hover_color=THEME["btn_primary_hover"],
+            corner_radius=8,
+            height=32,
+            command=self.controller.apply_to_system_audio,
         )
         btn_sync.pack(side="left", padx=(0, 8))
-        FluentTooltip(btn_sync, title="Synchronize Equalizer APO", text="Updates the SONIQ MAX managed filter file and ensures the main config includes it.")
+        FluentTooltip(btn_sync, title="Synchronize Equalizer APO", text="Updates the SONIQ MAX managed filter file and ensures config.txt includes it")
 
         btn_guide = ctk.CTkButton(
-            apo_btn_row, 
-            text="📘 Driver Setup Guide", 
-            font=ctk.CTkFont(family="Segoe UI", size=11), 
-            fg_color=THEME["btn_secondary"], 
-            text_color=THEME["accent_gold"], 
-            hover_color=THEME["btn_secondary_hover"], 
-            border_width=1, 
-            border_color=THEME["card_border"], 
-            command=self.controller.open_driver_setup
+            apo_btn_row,
+            text="Driver setup guide",
+            font=ctk.CTkFont(family="Segoe UI", size=11),
+            fg_color=THEME["btn_secondary"],
+            text_color=THEME["text_main"],
+            hover_color=THEME["btn_secondary_hover"],
+            border_width=1,
+            border_color=THEME["pill_border"],
+            corner_radius=8,
+            height=32,
+            command=self.controller.open_driver_setup,
         )
         btn_guide.pack(side="left", padx=(0, 8))
-        FluentTooltip(btn_guide, title="APO Setup Wizard", text="Opens step-by-step instructions for installing Equalizer APO on your sound card.")
+        FluentTooltip(btn_guide, title="APO setup guide", text="Opens instructions for installing Equalizer APO on your playback device")
 
         btn_sound_cpl_apo = ctk.CTkButton(
-            apo_btn_row, 
-            text="🔊 Windows Sound Settings", 
-            font=ctk.CTkFont(family="Segoe UI", size=11), 
-            fg_color=THEME["pill_bg"], 
-            text_color=THEME["text_dim"], 
-            hover_color=THEME["btn_secondary_hover"], 
-            border_width=1, 
-            border_color=THEME["pill_border"], 
-            command=self.controller.open_sound_cpl
+            apo_btn_row,
+            text="Windows sound settings",
+            font=ctk.CTkFont(family="Segoe UI", size=11),
+            fg_color=THEME["pill_bg"],
+            text_color=THEME["text_dim"],
+            hover_color=THEME["btn_secondary_hover"],
+            border_width=1,
+            border_color=THEME["pill_border"],
+            corner_radius=8,
+            height=32,
+            command=self.controller.open_sound_cpl,
         )
         btn_sound_cpl_apo.pack(side="left")
 
         # Card 2: Collapsible Accordion for Global System Hotkeys
         self.c_hk = CollapsibleSection(
             self.container,
-            title="⌨️ Global System Hotkeys (Native Win32 Hooks)",
-            subtitle="9 shortcuts active across apps & games",
-            is_expanded=True,
-            badge="ACTIVE"
+            title="Global system hotkeys",
+            subtitle="7 global shortcuts",
+            is_expanded=False,
         )
-        self.c_hk.pack(fill="x", pady=6)
+        self.c_hk.pack(fill="x", pady=(0, 8))
 
-        hk_desc = ctk.CTkLabel(
+        ctk.CTkLabel(
             self.c_hk.content_frame,
-            text="Control audio enhancements and switch sound profiles instantly without minimizing your games, videos, or workspace.",
-            font=ctk.CTkFont(family="Segoe UI", size=11), text_color=THEME["text_dim"], justify="left"
-        )
-        hk_desc.pack(anchor="w", pady=(0, 10))
+            text="Switch profiles or toggle effects without leaving fullscreen apps or games.",
+            font=ctk.CTkFont(family="Segoe UI", size=11),
+            text_color=THEME["text_dim"],
+            justify="left",
+        ).pack(anchor="w", pady=(0, 8))
 
-        # Hotkeys Table / Grid
-        hk_grid = ctk.CTkFrame(self.c_hk.content_frame, fg_color=THEME["bg_dark"], corner_radius=8, border_width=1, border_color=THEME["card_border"])
-        hk_grid.pack(fill="x", pady=(0, 4))
+        hk_grid = ctk.CTkFrame(
+            self.c_hk.content_frame,
+            fg_color=THEME["bg_dark"],
+            corner_radius=8,
+            border_width=1,
+            border_color=THEME["card_border"],
+        )
+        hk_grid.pack(fill="x")
 
         shortcuts = [
-            ("Ctrl + Alt + B", "Toggle Master Bypass (Effects ON / OFF)"),
-            ("Ctrl + Alt + N", "Toggle Night Mode (Dialogue Leveler)"),
-            ("Ctrl + Alt + S", "Show / Restore SONIQ MAX from System Tray"),
-            ("Ctrl + Alt + 1", "Preset 1: Music (Hi-Fi / Bass)"),
-            ("Ctrl + Alt + 2", "Preset 2: Movie (Cinema / Dialogue)"),
-            ("Ctrl + Alt + 3", "Preset 3: Gaming (360° Combat)"),
-            ("Ctrl + Alt + 4", "Preset 4: Voice (Calls / Study)"),
+            ("Ctrl + Alt + B", "Toggle master bypass (Effects On / Off)"),
+            ("Ctrl + Alt + N", "Toggle night mode"),
+            ("Ctrl + Alt + S", "Show / restore SONIQ MAX from tray"),
+            ("Ctrl + Alt + 1", "Preset 1: Music"),
+            ("Ctrl + Alt + 2", "Preset 2: Movie"),
+            ("Ctrl + Alt + 3", "Preset 3: Gaming"),
+            ("Ctrl + Alt + 4", "Preset 4: Voice"),
         ]
 
         for idx, (combo, action) in enumerate(shortcuts):
             col = idx % 2
             row = idx // 2
             cell = ctk.CTkFrame(hk_grid, fg_color="transparent")
-            cell.grid(row=row, column=col, sticky="w", padx=12, pady=5)
+            cell.grid(row=row, column=col, sticky="w", padx=12, pady=4)
 
             badge = ctk.CTkLabel(
                 cell,
                 text=combo,
-                font=ctk.CTkFont(family="Consolas", size=10, weight="bold"),
+                font=ctk.CTkFont(family="Consolas", size=10),
                 fg_color=THEME["pill_bg"],
-                text_color=THEME["accent_gold"],
-                corner_radius=5,
+                text_color=THEME["text_main"],
+                corner_radius=4,
                 padx=8,
-                pady=2
+                pady=2,
             )
             badge.pack(side="left")
 
-            desc = ctk.CTkLabel(
+            ctk.CTkLabel(
                 cell,
                 text=action,
                 font=ctk.CTkFont(family="Segoe UI", size=11),
-                text_color="#d5c2b3"
-            )
-            desc.pack(side="left", padx=(8, 0))
+                text_color=THEME["text_dim"],
+            ).pack(side="left", padx=(8, 0))
 
-        # Card 3: Collapsible Accordion for Advanced Driver Diagnostics & Overrides
+        # Card 3: Collapsible Accordion for Diagnostics & Engine Details
         self.c_advanced = CollapsibleSection(
             self.container,
-            title="⚙️ Diagnostics & Engine Details",
-            subtitle="Audio routing and configuration details",
+            title="Diagnostics and engine details",
+            subtitle="Audio routing and paths",
             is_expanded=False,
-            badge="POWER USER"
         )
-        self.c_advanced.pack(fill="x", pady=6)
+        self.c_advanced.pack(fill="x", pady=(0, 8))
 
-        adv_box = ctk.CTkFrame(self.c_advanced.content_frame, fg_color=THEME["bg_dark"], corner_radius=8, border_width=1, border_color=THEME["card_border"])
-        adv_box.pack(fill="x", pady=4)
+        adv_box = ctk.CTkFrame(
+            self.c_advanced.content_frame,
+            fg_color=THEME["bg_dark"],
+            corner_radius=8,
+            border_width=1,
+            border_color=THEME["card_border"],
+        )
+        adv_box.pack(fill="x")
 
         adv_details = (
-            f"• APO Primary File: {APO_DEFAULT_PATH}\n"
-            "• Local Fallback Config: SONIQ_APO_Config.txt\n"
-            "• Direct VST Binary: vst/bin/SoniqMaxDSP.dll (Static x64 C++17)\n"
-            "• Processing Latency: ~10ms (WASAPI 48kHz Stereo)\n"
-            "• DWM Accent Hook: Live Win32 HKCU\\Software\\Microsoft\\Windows\\DWM\\AccentColor\n"
-            "• Audio Pipeline Engine: Standalone Direct Soniq Engine / Equalizer APO switchable"
+            f"• APO primary file: {APO_DEFAULT_PATH}\n"
+            "• Local fallback config: SONIQ_APO_Config.txt\n"
+            "• VST binary: vst/bin/SoniqMaxDSP.dll (x64 C++17)\n"
+            "• Processing rate: WASAPI 48 kHz stereo\n"
+            "• DWM accent hook: HKCU\\Software\\Microsoft\\Windows\\DWM\\AccentColor\n"
+            "• Pipeline modes: Equalizer APO or Direct Soniq Engine"
         )
         self.lbl_adv = ctk.CTkLabel(
-            adv_box, text=adv_details,
-            font=ctk.CTkFont(family="Consolas", size=10),
-            text_color=THEME["text_dim"], justify="left"
+            adv_box,
+            text=adv_details,
+            font=ctk.CTkFont(family="Consolas", size=11),
+            text_color=THEME["text_dim"],
+            justify="left",
         )
-        self.lbl_adv.pack(anchor="w", padx=12, pady=10)
+        self.lbl_adv.pack(anchor="w", padx=12, pady=12)
 
         # Card 4: Windows Startup Configuration
-        self.c_boot = ctk.CTkFrame(self.container, fg_color=THEME["card_bg"], corner_radius=12, border_width=1, border_color=THEME["card_border"])
-        self.c_boot.pack(fill="x", pady=6)
+        self.c_boot = ctk.CTkFrame(
+            self.container,
+            fg_color=THEME["card_bg"],
+            corner_radius=12,
+            border_width=1,
+            border_color=THEME["card_border"],
+        )
+        self.c_boot.pack(fill="x", pady=(0, 8))
 
         boot_row = ctk.CTkFrame(self.c_boot, fg_color="transparent")
         boot_row.pack(fill="x", padx=16, pady=12)
 
         self.switch_startup = ctk.CTkSwitch(
             boot_row,
-            text="Launch SONIQ MAX on Windows Startup",
-            font=ctk.CTkFont(family="Segoe UI", size=12, weight="bold"),
+            text="Launch SONIQ MAX on Windows startup",
+            font=ctk.CTkFont(family="Segoe UI", size=12),
             text_color=THEME["text_main"],
-            progress_color=THEME["accent_green"],
-            command=self.controller.toggle_startup
+            progress_color=THEME["accent_bronze"],
+            command=self.controller.toggle_startup,
         )
         self.switch_startup.pack(side="left")
         if self.controller.is_startup_registered():
@@ -353,37 +406,51 @@ class SettingsTab(ctk.CTkFrame):
             self.switch_startup.deselect()
 
         # Card 5: Application Info & Build
-        self.c_about = ctk.CTkFrame(self.container, fg_color=THEME["card_bg"], corner_radius=12, border_width=1, border_color=THEME["card_border"])
-        self.c_about.pack(fill="x", pady=6)
+        self.c_about = ctk.CTkFrame(
+            self.container,
+            fg_color=THEME["card_bg"],
+            corner_radius=12,
+            border_width=1,
+            border_color=THEME["card_border"],
+        )
+        self.c_about.pack(fill="x", pady=0)
 
         about_box = ctk.CTkFrame(self.c_about, fg_color="transparent")
         about_box.pack(fill="x", padx=16, pady=12)
 
-        lbl_abt_title = ctk.CTkLabel(about_box, text=f"SONIQ MAX PRO · {APP_ORGANIZATION}", font=ctk.CTkFont(family="Segoe UI", size=12, weight="bold"), text_color=THEME["accent_gold"])
-        lbl_abt_title.pack(anchor="w")
+        about_top = ctk.CTkFrame(about_box, fg_color="transparent")
+        about_top.pack(fill="x")
 
-        lbl_abt_body = ctk.CTkLabel(
-            about_box,
-            text=f"Engineered & Maintained by {APP_ORGANIZATION}.\nHardware-Optimized Psychoacoustic Audio Suite for Windows 11.\nDirect VST Pipeline & Intelligent Content-Aware Sound Shaping.",
-            font=ctk.CTkFont(family="Segoe UI", size=11), text_color=THEME["text_dim"], justify="left"
-        )
-        lbl_abt_body.pack(anchor="w", pady=(2, 6))
+        ctk.CTkLabel(
+            about_top,
+            text=f"SONIQ MAX PRO · {APP_ORGANIZATION}",
+            font=ctk.CTkFont(family="Segoe UI", size=12, weight="bold"),
+            text_color=THEME["text_main"],
+        ).pack(side="left")
 
         btn_github = ctk.CTkButton(
-            about_box,
-            text="🌐 GitHub (Rajkumar Patil)",
-            font=ctk.CTkFont(family="Segoe UI", size=11, weight="bold"),
+            about_top,
+            text="GitHub (Rajkumar Patil)",
+            font=ctk.CTkFont(family="Segoe UI", size=11),
             fg_color=THEME["pill_bg"],
-            text_color=THEME["accent_gold"],
+            text_color=THEME["text_dim"],
             hover_color=THEME["btn_secondary_hover"],
             border_width=1,
             border_color=THEME["pill_border"],
+            corner_radius=8,
             height=28,
-            command=lambda: webbrowser.open(APP_GITHUB_URL)
+            command=lambda: webbrowser.open(APP_GITHUB_URL),
         )
-        btn_github.pack(anchor="w", pady=(2, 0))
+        btn_github.pack(side="right")
 
-        # Initial UI synchronization
+        ctk.CTkLabel(
+            about_box,
+            text=f"Maintained by {APP_ORGANIZATION}. System-wide DSP and adaptive profile routing for Windows 11.",
+            font=ctk.CTkFont(family="Segoe UI", size=11),
+            text_color=THEME["text_dim"],
+            justify="left",
+        ).pack(anchor="w", pady=(4, 0))
+
         self.update_engine_ui()
 
     def on_engine_mode_selected(self, choice):
@@ -393,24 +460,23 @@ class SettingsTab(ctk.CTkFrame):
     def update_engine_ui(self):
         mode = getattr(self.controller, "engine_mode", "apo")
         if mode == "apo":
-            self.seg_engine.set("🛠️ Equalizer APO Driver (Native VST)")
-            self.lbl_engine_badge.configure(text="● EQUALIZER APO ACTIVE", text_color=THEME["accent_green"])
+            self.seg_engine.set("Equalizer APO driver (Native VST)")
+            self.lbl_engine_badge.configure(text="● Equalizer APO active", text_color=THEME["accent_green"])
             self.box_apo.pack(fill="x", padx=16, pady=(0, 12))
             self.box_direct.pack_forget()
         else:
-            self.seg_engine.set("🚀 Direct Soniq Engine (No APO)")
-            self.lbl_engine_badge.configure(text="● DIRECT VST ACTIVE", text_color=THEME["accent_green"])
+            self.seg_engine.set("Direct Soniq Engine (No APO)")
+            self.lbl_engine_badge.configure(text="● Direct VST active", text_color=THEME["accent_green"])
             self.box_direct.pack(fill="x", padx=16, pady=(0, 12))
             self.box_apo.pack_forget()
 
-            # Refresh pipeline status
             bridge = getattr(self.controller, "audio_bridge", None)
             if bridge and bridge.is_running:
-                flow_text = f"Pipeline: [{bridge.last_status_msg}] · 48kHz Stereo Float32"
+                flow_text = f"Pipeline: [{bridge.last_status_msg}] · 48 kHz stereo float32"
             elif bridge:
-                flow_text = f"Pipeline: Standby ({bridge.last_status_msg})"
+                flow_text = f"Pipeline: standby ({bridge.last_status_msg})"
             else:
-                flow_text = "Pipeline: Initializing..."
+                flow_text = "Pipeline: initializing"
             self.lbl_pipeline_flow.configure(text=flow_text)
 
         self.update_vst_ui()
@@ -419,13 +485,15 @@ class SettingsTab(ctk.CTkFrame):
         installed = self.controller.is_vst_installed()
         use_vst = getattr(self.controller, "use_vst", True)
 
-        status_text = "✓ Active (SoniqMaxDSP.dll)" if (installed and use_vst) else (
-            "○ Bypassed (APO Filters Mode)" if installed else "⚡ Source Ready (vst/src/)"
+        status_text = (
+            "Active (SoniqMaxDSP.dll)" if (installed and use_vst) else (
+                "Bypassed (APO filters mode)" if installed else "Source ready (vst/src)"
+            )
         )
         status_color = THEME["accent_green"] if (installed and use_vst) else (
-            THEME["accent_gold"] if installed else THEME["accent_bronze"]
+            THEME["accent_gold"] if installed else THEME["text_dim"]
         )
-        btn_text = "🔨 Recompile VST" if installed else "🔨 Compile VST"
+        btn_text = "Recompile VST" if installed else "Compile VST"
 
         for lbl in (getattr(self, "vst_status_lbl", None), getattr(self, "vst_status_lbl_apo", None)):
             if lbl:
@@ -443,6 +511,5 @@ class SettingsTab(ctk.CTkFrame):
                     sw.deselect()
 
     def animate_staggered_entrance(self):
-        """Sequential waterfall entrance for Settings view."""
-        cards = [self.c_engine, self.c_hk, self.c_advanced, self.c_boot, self.c_about]
-        stagger_cascade_entrance(self.container, cards, step_delay_ms=22)
+        """No-op to keep tab transitions steady without layout reflow flicker."""
+        return

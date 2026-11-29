@@ -16,18 +16,18 @@ from constants import THEME
 # =============================================================================
 class ToastNotificationBanner(ctk.CTkFrame):
     """
-    Floating Fluent Design toast banner placed at the top center of the application window.
+    Floating toast banner placed at the top center of the application window.
     Slides down smoothly from y=-60 to y=16, holds for duration_ms, and glides back up.
     """
     def __init__(self, parent_window):
         super().__init__(
             parent_window,
-            fg_color="#1e1e1e",
+            fg_color=THEME["card_bg"],
             corner_radius=10,
             border_width=1,
-            border_color=THEME["accent_gold"],
+            border_color=THEME["pill_border"],
             width=360,
-            height=46
+            height=48
         )
         self.parent_window = parent_window
         self._slide_timer = None
@@ -39,69 +39,70 @@ class ToastNotificationBanner(ctk.CTkFrame):
 
         self.lbl_icon = ctk.CTkLabel(
             self,
-            text="✓",
-            font=ctk.CTkFont(family="Segoe UI", size=14, weight="bold"),
+            text="●",
+            font=ctk.CTkFont(family="Consolas", size=11, weight="bold"),
             text_color=THEME["accent_gold"],
-            width=30
+            width=24
         )
-        self.lbl_icon.grid(row=0, column=0, rowspan=2, padx=(12, 6), pady=6)
+        self.lbl_icon.grid(row=0, column=0, rowspan=2, padx=(12, 8), pady=8)
 
         self.lbl_title = ctk.CTkLabel(
             self,
-            text="Notification Title",
-            font=ctk.CTkFont(family="Segoe UI", size=11, weight="bold"),
+            text="Notification",
+            font=ctk.CTkFont(family="Segoe UI", size=12, weight="bold"),
             text_color=THEME["text_main"],
             anchor="w"
         )
-        self.lbl_title.grid(row=0, column=1, sticky="w", padx=(0, 10), pady=(6, 0))
+        self.lbl_title.grid(row=0, column=1, sticky="w", padx=(0, 8), pady=(8, 0))
 
         self.lbl_message = ctk.CTkLabel(
             self,
-            text="Detailed notification status description.",
-            font=ctk.CTkFont(family="Segoe UI", size=10),
+            text="",
+            font=ctk.CTkFont(family="Segoe UI", size=11),
             text_color=THEME["text_dim"],
             anchor="w"
         )
-        self.lbl_message.grid(row=1, column=1, sticky="w", padx=(0, 10), pady=(0, 6))
+        self.lbl_message.grid(row=1, column=1, sticky="w", padx=(0, 8), pady=(0, 8))
 
-        # Optional dismiss close glyph
+        # Dismiss glyph
         self.btn_close = ctk.CTkLabel(
             self,
-            text="✕",
-            font=ctk.CTkFont(family="Segoe UI", size=10),
+            text="×",
+            font=ctk.CTkFont(family="Segoe UI", size=14),
             text_color=THEME["text_subtle"],
             cursor="hand2",
             width=24
         )
-        self.btn_close.grid(row=0, column=2, rowspan=2, padx=(0, 10))
+        self.btn_close.grid(row=0, column=2, rowspan=2, padx=(0, 12))
         self.btn_close.bind("<Button-1>", lambda e: self.hide_toast())
 
         # Initially positioned offscreen above window
-        self.place(relx=0.5, y=-70, anchor="n")
+        self.place(relx=0.5, y=-72, anchor="n")
 
-    def show(self, title, message="", icon="✓", duration_ms=2200):
+    def show(self, title, message="", icon="●", duration_ms=2200):
         """Displays toast with slide-down animation and auto-dismissal."""
         self._cancel_timers()
-        self.lbl_title.configure(text=str(title)[:45])
-        self.lbl_message.configure(text=str(message)[:65])
-        self.lbl_icon.configure(text=str(icon))
-        
-        # Color accent based on icon or intent
-        if icon in ("⚠️", "❌"):
-            self.configure(border_color=THEME["clip_red"])
-            self.lbl_icon.configure(text_color=THEME["clip_red"])
-        elif icon in ("🎮", "💥"):
-            self.configure(border_color=THEME["accent_bronze"])
-            self.lbl_icon.configure(text_color=THEME["accent_gold"])
+        self.lbl_title.configure(text=str(title)[:48])
+        self.lbl_message.configure(text=str(message)[:68])
+
+        if icon in ("error", "warn", "⚠️", "❌"):
+            dot_color = THEME["clip_red"]
+            border_color = THEME["clip_red"]
+        elif icon in ("ok", "✓"):
+            dot_color = THEME["accent_green"]
+            border_color = THEME["pill_border"]
         else:
-            self.configure(border_color=THEME["accent_gold"])
-            self.lbl_icon.configure(text_color=THEME["accent_gold"])
+            dot_color = THEME["accent_gold"]
+            border_color = THEME["pill_border"]
+
+        self.lbl_icon.configure(text="●", text_color=dot_color)
+        self.configure(border_color=border_color)
 
         self.lift()
         self._is_active = True
 
-        # Slide down sequence: y = -60 -> 16 in 6 ease-out steps
-        steps = [(-50), (-25), (0), (12), (18), (16)]
+        # Slide down sequence: y = -52 -> 16 in 6 ease-out steps
+        steps = [-52, -24, 0, 12, 16]
         self._animate_slide(steps, 0, on_done=lambda: self._schedule_dismiss(duration_ms))
 
     def _animate_slide(self, y_steps, index, on_done=None):
@@ -205,10 +206,10 @@ class FluentTooltip:
             tw.withdraw()
             tw.overrideredirect(True)
             tw.attributes("-topmost", True)
-            tw.configure(bg="#3a3a3a")  # 1px Fluent border
+            tw.configure(bg=THEME["pill_border"])  # 1px hairline border
 
             # Inner surface container
-            inner = tk.Frame(tw, bg="#202020", padx=10, pady=7)
+            inner = tk.Frame(tw, bg=THEME["card_bg"], padx=12, pady=8)
             inner.pack(padx=1, pady=1)
 
             if self.title:
@@ -216,20 +217,20 @@ class FluentTooltip:
                     inner,
                     text=self.title,
                     font=("Segoe UI", 9, "bold"),
-                    fg=THEME["accent_gold"],
-                    bg="#202020",
+                    fg=THEME["text_main"],
+                    bg=THEME["card_bg"],
                     justify="left"
                 )
-                t_lbl.pack(anchor="w", pady=(0, 2))
+                t_lbl.pack(anchor="w", pady=(0, 4))
 
             b_lbl = tk.Label(
                 inner,
                 text=self.text,
                 font=("Segoe UI", 9),
-                fg="#dcdcdc",
-                bg="#202020",
+                fg=THEME["text_dim"],
+                bg=THEME["card_bg"],
                 justify="left",
-                wraplength=270
+                wraplength=272
             )
             b_lbl.pack(anchor="w")
 
@@ -262,7 +263,7 @@ class FluentTooltip:
 # =============================================================================
 class CollapsibleSection(ctk.CTkFrame):
     """
-    Sleek accordion dropdown with rotating arrow (▶ / ▼) and badge.
+    Clean accordion dropdown with disclosure arrow (▾ / ▸).
     Allows compact presentation of dense or power-user configuration panels.
     """
     def __init__(self, parent, title, subtitle="", is_expanded=False, badge="", **kwargs):
@@ -281,51 +282,38 @@ class CollapsibleSection(ctk.CTkFrame):
 
         # Clickable Header Row
         self.header = ctk.CTkFrame(self, fg_color="transparent", cursor="hand2")
-        self.header.pack(fill="x", padx=16, pady=11)
+        self.header.pack(fill="x", padx=16, pady=12)
 
         self.lbl_arrow = ctk.CTkLabel(
             self.header,
-            text="▼" if is_expanded else "▶",
-            font=ctk.CTkFont(family="Segoe UI", size=11, weight="bold"),
-            text_color=THEME["accent_gold"],
-            width=18
+            text="▾" if is_expanded else "▸",
+            font=ctk.CTkFont(family="Segoe UI", size=12),
+            text_color=THEME["text_dim"],
+            width=16
         )
-        self.lbl_arrow.pack(side="left", padx=(0, 6))
+        self.lbl_arrow.pack(side="left", padx=(0, 8))
 
         self.lbl_title = ctk.CTkLabel(
             self.header,
             text=title,
-            font=ctk.CTkFont(family="Segoe UI", size=12, weight="bold"),
-            text_color=THEME["accent_gold"] if is_expanded else THEME["text_main"]
+            font=ctk.CTkFont(family="Segoe UI", size=13, weight="bold"),
+            text_color=THEME["text_main"]
         )
         self.lbl_title.pack(side="left")
 
         if subtitle:
             self.lbl_sub = ctk.CTkLabel(
                 self.header,
-                text=f"•  {subtitle}",
-                font=ctk.CTkFont(family="Segoe UI", size=10),
-                text_color=THEME["text_dim"]
+                text=subtitle,
+                font=ctk.CTkFont(family="Segoe UI", size=11),
+                text_color=THEME["text_subtle"]
             )
-            self.lbl_sub.pack(side="left", padx=(8, 0))
-
-        if badge:
-            self.lbl_badge = ctk.CTkLabel(
-                self.header,
-                text=badge,
-                font=ctk.CTkFont(family="Segoe UI", size=10, weight="bold"),
-                fg_color=THEME["pill_bg"],
-                text_color=THEME["accent_green"],
-                corner_radius=6,
-                padx=8,
-                pady=2
-            )
-            self.lbl_badge.pack(side="right")
+            self.lbl_sub.pack(side="left", padx=(12, 0))
 
         # Inner Content Container
         self.content_frame = ctk.CTkFrame(self, fg_color="transparent")
         if is_expanded:
-            self.content_frame.pack(fill="x", padx=16, pady=(0, 14))
+            self.content_frame.pack(fill="x", padx=16, pady=(0, 16))
 
         # Bind clicks across header widgets
         for w in (self.header, self.lbl_arrow, self.lbl_title):
@@ -339,47 +327,34 @@ class CollapsibleSection(ctk.CTkFrame):
 
     def expand(self):
         self.is_expanded = True
-        self.lbl_arrow.configure(text="▼")
-        self.lbl_title.configure(text_color=THEME["accent_gold"])
-        self.configure(border_color=THEME["card_border"])
-        self.content_frame.pack(fill="x", padx=16, pady=(0, 14))
+        self.lbl_arrow.configure(text="▾", text_color=THEME["accent_gold"])
+        self.lbl_title.configure(text_color=THEME["text_main"])
+        self.content_frame.pack(fill="x", padx=16, pady=(0, 16))
 
     def collapse(self):
         self.is_expanded = False
-        self.lbl_arrow.configure(text="▶")
+        self.lbl_arrow.configure(text="▸", text_color=THEME["text_dim"])
         self.lbl_title.configure(text_color=THEME["text_main"])
         self.content_frame.pack_forget()
 
 
 # =============================================================================
-# 4. Haptic-Style Slider Tactile Feedback
+# 4. Slider Interaction Feedback (Restrained Color Shift, No Size Jump)
 # =============================================================================
 def attach_haptic_slider_feedback(slider, expand_len=18):
-    """
-    Adds visual spring & thumb handle scaling to CTkSlider during drag.
-    When the user grabs the slider handle, it expands horizontally/vertically
-    with an illuminated highlight, then bounces back smoothly upon release.
-    """
+    """Subtle thumb highlight on slider drag without jumping control dimensions."""
     if not hasattr(slider, "_canvas") or not slider._canvas:
         return
 
     def on_press(e):
         try:
-            slider.configure(
-                button_length=expand_len,
-                button_color=THEME["text_main"]
-            )
+            slider.configure(button_color=THEME["text_main"])
         except Exception:
             pass
 
     def on_release(e):
         try:
-            # Micro-bounce return sequence: expand -> small bounce -> normal
-            slider.configure(
-                button_length=expand_len // 2,
-                button_color=THEME["accent_gold"]
-            )
-            slider.after(35, lambda: slider.configure(button_length=0) if slider.winfo_exists() else None)
+            slider.configure(button_color=THEME["accent_gold"])
         except Exception:
             pass
 
@@ -388,34 +363,9 @@ def attach_haptic_slider_feedback(slider, expand_len=18):
 
 
 # =============================================================================
-# 5. Staggered Cascade Entrance Animation
+# 5. Non-Destructive Tab Transition Hook
 # =============================================================================
 def stagger_cascade_entrance(parent_widget, cards, step_delay_ms=22, on_complete=None):
-    """
-    Populates tab or view cards sequentially with a microscopic staggered delay (~22ms).
-    Creates a fluid waterfall entrance instead of jarring instant pops.
-    """
-    if not cards:
-        if on_complete:
-            on_complete()
-        return
-
-    for card in cards:
-        if hasattr(card, "winfo_exists") and card.winfo_exists():
-            # If using pack, temporarily unpack and cascade pack
-            try:
-                card.pack_forget()
-            except Exception:
-                pass
-
-    def reveal(step):
-        if step >= len(cards):
-            if on_complete:
-                on_complete()
-            return
-        c = cards[step]
-        if hasattr(c, "winfo_exists") and c.winfo_exists():
-            c.pack(fill="x", pady=6)
-        parent_widget.after(step_delay_ms, lambda: reveal(step + 1))
-
-    parent_widget.after(10, lambda: reveal(0))
+    """Preserves steady layout without destructive pack_forget flashing on tab switches."""
+    if on_complete:
+        on_complete()

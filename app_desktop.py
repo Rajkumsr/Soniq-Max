@@ -377,83 +377,92 @@ class SoniqDesktopApp(ctk.CTk):
         if getattr(self, "tab_audio", None):
             self.tab_audio.render_profiles(self.profiles, self.active_profile_key)
         self.lbl_status.configure(
-            text="✓ Custom preset deleted.",
-            text_color=THEME["accent_bronze"]
+            text="Custom preset deleted",
+            text_color=THEME["text_dim"]
         )
 
     # =========================================================================
     # Main UI Construction
     # =========================================================================
+    @staticmethod
+    def _format_device_name(name, max_len=28):
+        text = str(name or "Default Output").strip()
+        if len(text) <= max_len:
+            return text
+        return text[: max_len - 1].rstrip() + "…"
+
+    def _signature_status_text(self):
+        if not self.is_enhanced:
+            engine = "Bypassed"
+        elif getattr(self, "engine_mode", "apo") == "direct":
+            engine = "Direct VST"
+        elif getattr(self, "use_vst", True) and self.is_vst_installed():
+            engine = "APO + VST"
+        else:
+            engine = "APO filters"
+        sense = "Soniq Sense auto" if self.auto_app_enabled else "Manual preset"
+        return f"{engine} · {sense}"
+
     def build_ui(self):
-        # 1. Header (Warm Bronze & Dark Roast)
+        # 1. Header (Matte Graphite Surface + Hooked Windows Accent)
         header = ctk.CTkFrame(self, fg_color=THEME["card_bg"], corner_radius=12, border_width=1, border_color=THEME["card_border"])
-        header.pack(fill="x", padx=16, pady=(12, 6))
+        header.pack(fill="x", padx=16, pady=(12, 8))
 
         h_content = ctk.CTkFrame(header, fg_color="transparent")
-        h_content.pack(fill="x", padx=16, pady=10)
+        h_content.pack(fill="x", padx=16, pady=12)
 
-        # Left: Logo & Subtitle
+        # Left: Wordmark & Subtitle
         logo_box = ctk.CTkFrame(h_content, fg_color="transparent")
         logo_box.pack(side="left")
 
-        title_row = ctk.CTkFrame(logo_box, fg_color="transparent")
-        title_row.pack(anchor="w")
-
         app_title = ctk.CTkLabel(
-            title_row, 
-            text="SONIQ MAX", 
-            font=ctk.CTkFont(family="Segoe UI", size=22, weight="bold"),
-            text_color=THEME["accent_gold"]
+            logo_box,
+            text="SONIQ MAX",
+            font=ctk.CTkFont(family="Segoe UI", size=18, weight="bold"),
+            text_color=THEME["text_main"]
         )
-        app_title.pack(side="left", padx=(0, 8))
-
-        suite_badge = ctk.CTkLabel(
-            title_row,
-            text="PRO AUDIO SUITE",
-            font=ctk.CTkFont(family="Consolas", size=9, weight="bold"),
-            fg_color=THEME["pill_bg"],
-            text_color=THEME["accent_gold"],
-            corner_radius=6,
-            padx=7,
-            pady=2
-        )
-        suite_badge.pack(side="left")
+        app_title.pack(anchor="w")
 
         app_sub = ctk.CTkLabel(
-            logo_box, 
-            text="Adaptive audio engine • CodeCraftersIndia",
+            logo_box,
+            text="System audio processor · CodeCraftersIndia",
             font=ctk.CTkFont(family="Segoe UI", size=11),
-            text_color=THEME["text_dim"]
+            text_color=THEME["text_subtle"]
         )
         app_sub.pack(anchor="w", pady=(2, 0))
 
-        # Center: Dynamic Device Pill & Status (Click to refresh endpoint or toggle 65 Hz subwoofer bypass when fallback is active)
+        # Center: Signature Endpoint Pill & Monospace Engine Readout
         center_box = ctk.CTkFrame(h_content, fg_color="transparent")
         center_box.pack(side="left", expand=True)
 
-        self.device_pill = ctk.CTkFrame(center_box, fg_color=THEME["pill_bg"], corner_radius=20, border_width=1, border_color=THEME["pill_border"], cursor="hand2")
+        self.device_pill = ctk.CTkFrame(
+            center_box,
+            fg_color=THEME["pill_bg"],
+            corner_radius=8,
+            border_width=1,
+            border_color=THEME["pill_border"],
+            cursor="hand2"
+        )
         self.device_pill.pack(pady=(0, 4))
 
         eff_hp = self.effective_is_headphone
         dot_col = THEME["accent_green"] if (eff_hp or self.device_effects_active) else THEME["accent_gold"]
-        self.dev_dot = ctk.CTkLabel(self.device_pill, text="●", font=ctk.CTkFont(size=11), text_color=dot_col, cursor="hand2")
-        self.dev_dot.pack(side="left", padx=(10, 4), pady=3)
+        self.dev_dot = ctk.CTkLabel(self.device_pill, text="●", font=ctk.CTkFont(family="Consolas", size=10), text_color=dot_col, cursor="hand2")
+        self.dev_dot.pack(side="left", padx=(12, 6), pady=4)
 
         if self.force_full_range and self._is_hpf_fallback_active():
-            dev_text = "⚡ Ext Subwoofer (Full Bass)"
-        elif self.is_headphone:
-            dev_text = f"🎧 {self.current_device_name[:24]}"
+            dev_text = "Ext Subwoofer (Full range)"
         else:
-            dev_text = f"🔊 {self.current_device_name[:24]}"
+            dev_text = self._format_device_name(self.current_device_name)
 
         self.dev_lbl = ctk.CTkLabel(
-            self.device_pill, 
-            text=dev_text, 
-            font=ctk.CTkFont(family="Segoe UI", size=11, weight="bold"),
+            self.device_pill,
+            text=dev_text,
+            font=ctk.CTkFont(family="Segoe UI", size=12),
             text_color=THEME["text_main"],
             cursor="hand2"
         )
-        self.dev_lbl.pack(side="left", padx=(0, 12), pady=3)
+        self.dev_lbl.pack(side="left", padx=(0, 12), pady=4)
         self.lbl_device_pill = self.dev_lbl
 
         self.device_pill.bind("<Button-1>", self.on_device_pill_clicked)
@@ -462,21 +471,21 @@ class SoniqDesktopApp(ctk.CTk):
 
         self.lbl_active_app = ctk.CTkLabel(
             center_box,
-            text="Soniq Sense automatic profile control",
-            font=ctk.CTkFont(family="Consolas", size=10),
-            text_color=THEME["accent_gold"]
+            text=self._signature_status_text(),
+            font=ctk.CTkFont(family="Consolas", size=11),
+            text_color=THEME["text_dim"]
         )
-        self.lbl_active_app.pack(pady=(1, 0))
+        self.lbl_active_app.pack(pady=(0, 0))
 
         FluentTooltip(
             self.dev_lbl,
-            title="Audio Endpoint",
-            text="Active Windows playback device. Click to refresh, or toggle the 65 Hz speaker HPF bypass when fallback protection is active.",
+            title="Audio endpoint",
+            text="Active Windows playback device. Click to refresh, or toggle the 65 Hz speaker HPF bypass when fallback protection is active",
         )
         FluentTooltip(
             self.lbl_active_app,
-            title="Soniq Sense",
-            text="Automatically adapts your assigned audio presets to playback. Profile switching stays in the background.",
+            title="Signal path",
+            text="Active audio engine and Soniq Sense switching mode",
         )
 
         # Right: Tray Minimize & Master Power Switch
@@ -485,23 +494,26 @@ class SoniqDesktopApp(ctk.CTk):
 
         self.btn_tray_min = ctk.CTkButton(
             h_right,
-            text="⬇ Tray",
-            font=ctk.CTkFont(family="Segoe UI", size=11, weight="bold"),
+            text="Tray",
+            font=ctk.CTkFont(family="Segoe UI", size=11),
             fg_color=THEME["pill_bg"],
             text_color=THEME["text_dim"],
             hover_color=THEME["btn_secondary_hover"],
-            width=65,
+            border_width=1,
+            border_color=THEME["pill_border"],
+            corner_radius=8,
+            width=64,
             height=32,
             command=self.hide_to_tray
         )
         self.btn_tray_min.pack(side="left", padx=(0, 12))
-        FluentTooltip(self.btn_tray_min, title="Minimize to Tray", text="Runs silently in the Windows system tray with minimal memory and active hotkeys.")
+        FluentTooltip(self.btn_tray_min, title="Minimize to tray", text="Runs in the Windows system tray with active global hotkeys")
 
         self.master_switch = ctk.CTkSwitch(
             h_right,
-            text="EFFECTS: ON",
+            text="Effects: On",
             font=ctk.CTkFont(family="Segoe UI", size=12, weight="bold"),
-            text_color=THEME["accent_gold"],
+            text_color=THEME["text_main"],
             progress_color=THEME["accent_bronze"],
             button_color=THEME["text_main"],
             button_hover_color="#ffffff",
@@ -511,35 +523,40 @@ class SoniqDesktopApp(ctk.CTk):
             self.master_switch.select()
         else:
             self.master_switch.deselect()
-            self.master_switch.configure(text="EFFECTS: OFF", text_color=THEME["text_dim"])
+            self.master_switch.configure(text="Effects: Off", text_color=THEME["text_dim"])
         self.master_switch.pack(side="right")
         FluentTooltip(
             self.master_switch,
-            title="Master Effects Switch",
-            text="Toggle SONIQ MAX's generated filters. Other Equalizer APO filters remain active.",
+            title="Master effects switch",
+            text="Toggle SONIQ MAX generated filters; other Equalizer APO filters stay active",
         )
 
-        # 2. Signature Tabview
+        # 2. Tabview
         self.tabview = ctk.CTkTabview(
             self,
             fg_color=THEME["bg_dark"],
             segmented_button_fg_color=THEME["pill_bg"],
-            segmented_button_selected_color=THEME["accent_bronze"],
+            segmented_button_selected_color=THEME["accent_fill"],
             segmented_button_selected_hover_color=THEME["btn_primary_hover"],
             segmented_button_unselected_color=THEME["card_bg"],
             segmented_button_unselected_hover_color=THEME["btn_secondary_hover"],
+            text_color=THEME["text_main"],
+            text_color_disabled=THEME["text_subtle"],
             corner_radius=10
         )
-        self.tabview.pack(fill="both", expand=True, padx=16, pady=(4, 6))
+        self.tabview.pack(fill="both", expand=True, padx=16, pady=(4, 8))
 
-        tab_audio_parent = self.tabview.add("🎵 AUDIO")
-        tab_eq_parent = self.tabview.add("🎚️ EQUALIZER")
-        tab_smart_parent = self.tabview.add("⚡ SONIQ SENSE")
-        tab_settings_parent = self.tabview.add("⚙️ SETTINGS")
+        tab_audio_parent = self.tabview.add("Audio")
+        tab_eq_parent = self.tabview.add("Equalizer")
+        tab_smart_parent = self.tabview.add("Soniq Sense")
+        tab_settings_parent = self.tabview.add("Settings")
 
         # Instantiate Primary Tab (Audio) Immediately for Instant Display
         self.tab_audio = AudioTab(tab_audio_parent, self)
         self.tab_audio.render_profiles(self.profiles, self.active_profile_key)
+        self.tab_audio.update_engine_descriptions(
+            getattr(self, "use_vst", True) and self.is_vst_installed()
+        )
 
         # Defer Secondary Tabs (Equalizer, Soniq Sense, Settings)
         self.tab_eq = None
@@ -552,56 +569,56 @@ class SoniqDesktopApp(ctk.CTk):
         self.tabview.configure(command=self.on_tab_changed)
         self.after(80, self.build_secondary_tabs)
 
-        # Floating Fluent Toast Notification Banner (Slide down from top)
+        # Floating Toast Notification Banner (Slide down from top)
         self.toast = ToastNotificationBanner(self)
 
-        # Footer Status Banner
+        # Footer Status Banner (quiet monospace + muted text)
         apo_available = os.path.isdir(os.path.dirname(APO_DEFAULT_PATH))
         status_text = (
-            "Equalizer APO config folder found · ready to apply SONIQ filters."
+            "Equalizer APO connected · ready to apply filters"
             if apo_available
-            else "Equalizer APO not detected · only local filters can be generated."
+            else "Equalizer APO not detected · local config only"
         )
-        status_color = THEME["accent_gold"] if apo_available else "#df8f44"
+        status_color = THEME["text_dim"] if apo_available else THEME["accent_gold"]
 
         self.lbl_status = ctk.CTkLabel(
             self,
-            text="Ready.",
+            text="Ready",
             font=ctk.CTkFont(family="Segoe UI", size=11),
             text_color=THEME["text_dim"]
         )
-        self.lbl_status.pack(side="bottom", pady=(0, 2))
+        self.lbl_status.pack(side="bottom", pady=(0, 8))
         self.lbl_apo_health = ctk.CTkLabel(
             self,
             text=status_text,
-            font=ctk.CTkFont(family="Segoe UI", size=10),
+            font=ctk.CTkFont(family="Consolas", size=11),
             text_color=status_color,
         )
-        self.lbl_apo_health.pack(side="bottom", pady=(0, 5))
+        self.lbl_apo_health.pack(side="bottom", pady=(4, 2))
 
     def update_apo_health(self, message, healthy):
         if hasattr(self, "lbl_apo_health"):
             self.lbl_apo_health.configure(
                 text=message,
-                text_color=THEME["accent_green"] if healthy else THEME["accent_bronze"],
+                text_color=THEME["accent_green"] if healthy else THEME["accent_gold"],
             )
 
-    def show_toast(self, title, message="", icon="✓", duration_ms=2200):
-        """Displays a floating Windows 11 Fluent toast notification at window top."""
+    def show_toast(self, title, message="", icon="●", duration_ms=2200):
+        """Displays a floating toast notification at window top."""
         if hasattr(self, "toast") and self.toast:
             self.toast.show(title, message, icon, duration_ms)
 
     def on_tab_changed(self):
-        """Build requested secondary tab on demand and trigger staggered cascade entrance."""
+        """Build requested secondary tab on demand."""
         sel = self.tabview.get()
-        if "EQUALIZER" in sel:
+        if "Equalizer" in sel:
             if self.tab_eq is None:
                 self.tab_eq = EqualizerTab(self.tab_eq_parent, self)
                 p = self.profiles.get(self.active_profile_key, {})
                 self.tab_eq.update_eq_sliders(p.get("eq", [0.0] * 10))
             else:
                 self.tab_eq.animate_staggered_entrance()
-        elif "SONIQ SENSE" in sel:
+        elif "Soniq Sense" in sel:
             if self.tab_smart is None:
                 self.tab_smart = SmartAppTab(self.tab_smart_parent, self)
                 self.tab_smart.update_endpoint_display(
@@ -613,12 +630,12 @@ class SoniqDesktopApp(ctk.CTk):
                 )
             else:
                 self.tab_smart.animate_staggered_entrance()
-        elif "SETTINGS" in sel:
+        elif "Settings" in sel:
             if self.tab_settings is None:
                 self.tab_settings = SettingsTab(self.tab_settings_parent, self)
             else:
                 self.tab_settings.animate_staggered_entrance()
-        elif "AUDIO" in sel and hasattr(self, "tab_audio"):
+        elif "Audio" in sel and hasattr(self, "tab_audio"):
             self.tab_audio.animate_staggered_entrance()
 
     def build_secondary_tabs(self):
@@ -680,14 +697,14 @@ class SoniqDesktopApp(ctk.CTk):
         if apply_system:
             self.apply_to_system_audio(profile=p)
             if getattr(self, "is_window_visible", True):
-                self.show_toast(f"Profile: {p['title']}", p.get('badge', 'ACTIVE PRESET'), icon=p.get('icon', '🎵'))
+                self.show_toast(f"Profile: {p['title']}", p.get('badge', 'Active preset'), icon="●")
 
     def on_card_switch_toggled(self, card_name):
         self.apply_to_system_audio()
         p = self.profiles[self.active_profile_key]
         self.lbl_status.configure(
-            text=f"Updated {card_name.upper()} state for '{p['title']}'.",
-            text_color=THEME["accent_gold"]
+            text=f"Updated {card_name} state for {p['title']}",
+            text_color=THEME["text_dim"]
         )
 
     def reset_profile_defaults(self):
@@ -696,10 +713,10 @@ class SoniqDesktopApp(ctk.CTk):
             self.profiles[self.active_profile_key] = default_p
             self.select_profile(self.active_profile_key, apply_system=True)
             self.lbl_status.configure(
-                text=f"↺ Restored factory defaults for '{default_p['title']}'.", 
-                text_color=THEME["accent_gold"]
+                text=f"Restored defaults for {default_p['title']}",
+                text_color=THEME["text_dim"]
             )
-            self.show_toast("↺ Restored Defaults", f"Factory settings for {default_p['title']}", icon="↺")
+            self.show_toast("Restored defaults", f"Factory settings for {default_p['title']}", icon="●")
 
     def apply_eq_preset(self, preset_name):
         from constants import EQ_CURVES
@@ -709,13 +726,13 @@ class SoniqDesktopApp(ctk.CTk):
         p = self.profiles[self.active_profile_key]
         p["eq"] = curve.copy()
         if getattr(self, "tab_eq", None):
-            self.tab_eq.update_eq_sliders(curve)
+            self.tab_eq.update_eq_sliders(curve, active_preset=preset_name)
         self.apply_to_system_audio()
         self.lbl_status.configure(
-            text=f"Applied EQ curve '{preset_name}' to {p['title']}", 
+            text=f"Applied EQ curve '{preset_name}' to {p['title']}",
             text_color=THEME["accent_green"]
         )
-        self.show_toast(f"EQ: {preset_name}", f"Target curve applied to {p['title']}", icon="🎚️")
+        self.show_toast(f"EQ: {preset_name}", f"Target curve applied to {p['title']}", icon="ok")
 
     def queue_system_audio_apply(self, delay_ms=50):
         """
@@ -738,42 +755,43 @@ class SoniqDesktopApp(ctk.CTk):
         if getattr(self, "tab_eq", None) and band_idx < len(self.tab_eq.eq_labels):
             sign = "+" if val > 0 else ""
             self.tab_eq.eq_labels[band_idx].configure(text=f"{sign}{val:.1f}")
+            self.tab_eq.highlight_preset(None)
         self.queue_system_audio_apply()
 
     def on_slider_bass(self, val):
         if hasattr(self, "tab_audio"):
             self.tab_audio.cancel_slider_animation()
-            self.tab_audio.lbl_bass.configure(text=f"Bass EQ: {int(val)}%")
+            self.tab_audio.lbl_bass.configure(text=f"Bass boost: {int(val)}%")
         self.queue_system_audio_apply()
 
     def on_slider_clarity(self, val):
         if hasattr(self, "tab_audio"):
             self.tab_audio.cancel_slider_animation()
-            self.tab_audio.lbl_clarity.configure(text=f"Vocal Clarity: {int(val)}%")
+            self.tab_audio.lbl_clarity.configure(text=f"Vocal clarity: {int(val)}%")
         self.queue_system_audio_apply()
 
     def on_slider_spatial(self, val):
         if hasattr(self, "tab_audio"):
             self.tab_audio.cancel_slider_animation()
-            self.tab_audio.lbl_spatial.configure(text=f"Stereo Width: {(val/100.0):.2f}x")
+            self.tab_audio.lbl_spatial.configure(text=f"Stereo width: {(val/100.0):.2f}x")
         self.queue_system_audio_apply()
 
     def on_slider_volume(self, val):
         if hasattr(self, "tab_audio"):
             self.tab_audio.cancel_slider_animation()
-            self.tab_audio.lbl_volume.configure(text=f"Output Level Trim: +{(val/10.0):.1f} dB")
+            self.tab_audio.lbl_volume.configure(text=f"Output level trim: +{(val/10.0):.1f} dB")
         self.queue_system_audio_apply()
 
     def toggle_master_switch(self):
         self.is_enhanced = bool(self.master_switch.get())
         if self.is_enhanced:
-            self.master_switch.configure(text="EFFECTS: ON", text_color=THEME["accent_gold"])
-            self.lbl_status.configure(text="SONIQ MAX Equalizer APO filters are enabled.", text_color=THEME["accent_green"])
-            self.show_toast("Master Effects ON", "SONIQ MAX Equalizer APO filters enabled", icon="⚡")
+            self.master_switch.configure(text="Effects: On", text_color=THEME["text_main"])
+            self.lbl_status.configure(text="SONIQ MAX filters enabled", text_color=THEME["accent_green"])
+            self.show_toast("Effects enabled", "SONIQ MAX filters active", icon="ok")
         else:
-            self.master_switch.configure(text="EFFECTS: OFF", text_color=THEME["accent_bronze"])
-            self.lbl_status.configure(text="SONIQ MAX filters bypassed; other Equalizer APO filters remain active.", text_color=THEME["accent_bronze"])
-            self.show_toast("Master Effects OFF", "SONIQ MAX filters bypassed", icon="⚠️")
+            self.master_switch.configure(text="Effects: Off", text_color=THEME["text_dim"])
+            self.lbl_status.configure(text="SONIQ MAX filters bypassed; other Equalizer APO filters remain active", text_color=THEME["accent_gold"])
+            self.show_toast("Effects bypassed", "SONIQ MAX filters turned off", icon="warn")
 
         self.save_persisted_profile()
         self.apply_to_system_audio()
@@ -784,13 +802,13 @@ class SoniqDesktopApp(ctk.CTk):
         self.apply_to_system_audio()
         if self.night_mode:
             self.lbl_status.configure(
-                text="Night Mode subtracts 2 dB from the output target when Output Level is enabled.",
-                text_color=THEME["accent_gold"],
+                text="Night Mode subtracts 2 dB from the output target when Output Level is enabled",
+                text_color=THEME["text_dim"],
             )
-            self.show_toast("Night Mode Active", "Static output target adjustment enabled", icon="🌙")
+            self.show_toast("Night mode enabled", "Output target reduced by 2 dB", icon="●")
         else:
-            self.lbl_status.configure(text="Night Mode disabled. Standard preamp target restored.", text_color=THEME["text_dim"])
-            self.show_toast("Night Mode Disabled", "Standard output trim restored", icon="🌙")
+            self.lbl_status.configure(text="Night Mode disabled; standard output target restored", text_color=THEME["text_dim"])
+            self.show_toast("Night mode disabled", "Standard output target restored", icon="●")
 
     def toggle_auto_app(self):
         self.auto_app_enabled = bool(self.tab_smart.switch_auto_app.get())
@@ -798,19 +816,20 @@ class SoniqDesktopApp(ctk.CTk):
         self._auto_apply_pending_profile_key = None
         self._auto_apply_retry_after = 0.0
         self.save_persisted_profile()
+        if hasattr(self, "lbl_active_app"):
+            self.lbl_active_app.configure(text=self._signature_status_text())
         if self.auto_app_enabled:
-            self.lbl_status.configure(text="Soniq Sense is active.", text_color=THEME["accent_green"])
+            self.lbl_status.configure(text="Soniq Sense enabled", text_color=THEME["accent_green"])
             if hasattr(self, "tab_audio"):
                 self.tab_audio.update_auto_mode_indicator(True)
-            self.show_toast("Soniq Sense Active", "Automatic profile switching is on", icon="⚡")
+            self.show_toast("Soniq Sense active", "Automatic profile switching is on", icon="ok")
         else:
             self._set_sense_content_analysis(False)
-            self.lbl_active_app.configure(text="Stream: Manual")
             self.apply_to_system_audio(profile=self.profiles[self.active_profile_key])
-            self.lbl_status.configure(text="Soniq Sense is off. Manual profile mode.", text_color=THEME["text_dim"])
+            self.lbl_status.configure(text="Soniq Sense off · manual profile mode", text_color=THEME["text_dim"])
             if hasattr(self, "tab_audio"):
                 self.tab_audio.update_auto_mode_indicator(False)
-            self.show_toast("Soniq Sense Off", "Manual sound profile selection mode", icon="⚙️")
+            self.show_toast("Soniq Sense off", "Manual preset mode active", icon="●")
 
     def _set_sense_content_analysis(self, enabled):
             if enabled == self._sense_content_monitor_active:
@@ -948,16 +967,23 @@ class SoniqDesktopApp(ctk.CTk):
         ep_type = "Headphones / Full-Range" if self.effective_is_headphone else "Laptop Speakers"
 
         # 2. Branch according to active engine mode
+        if hasattr(self, "tab_audio") and self.tab_audio:
+            self.tab_audio.update_engine_descriptions(
+                getattr(self, "use_vst", True) and bool(vst_plugins)
+            )
+        if hasattr(self, "lbl_active_app"):
+            self.lbl_active_app.configure(text=self._signature_status_text())
+
         if getattr(self, "engine_mode", "apo") == "direct":
             if self.audio_bridge and not self.audio_bridge.is_running:
                 self.audio_bridge.start()
 
             applied_successfully = True
             bridge_status = self.audio_bridge.last_status_msg if self.audio_bridge else "Active"
-            applied_msg = f"✓ Applied '{p['title']}' to Direct Soniq Engine ({ep_type})"
+            applied_msg = f"Applied '{p['title']}' to Direct Soniq Engine ({ep_type})"
             status_color = THEME["accent_green"]
             self.update_apo_health(
-                f"🟢 Direct Soniq Engine Active · Bypassing Equalizer APO · {bridge_status}",
+                f"Direct Soniq Engine active · {bridge_status}",
                 True,
             )
         else:
@@ -966,43 +992,42 @@ class SoniqDesktopApp(ctk.CTk):
             config_dir = os.path.dirname(APO_DEFAULT_PATH)
             if not os.path.isdir(config_dir):
                 self.update_apo_health(
-                    "Equalizer APO not detected · local config only.",
+                    "Equalizer APO not detected · local config only",
                     False,
                 )
                 if local_error:
-                    applied_msg = f"Local save failed: {local_error}; Equalizer APO was not found."
+                    applied_msg = f"Local save failed: {local_error}; Equalizer APO was not found"
                     status_color = THEME["clip_red"]
                 else:
-                    applied_msg = f"Saved locally. Equalizer APO config folder not found: {config_dir}"
-                    status_color = THEME["accent_bronze"]
+                    applied_msg = f"Saved locally · Equalizer APO folder not found: {config_dir}"
+                    status_color = THEME["accent_gold"]
             else:
                 try:
                     install_apo_config(APO_DEFAULT_PATH, apo_text)
                     applied_successfully = True
                     self.update_apo_health(
-                        "Equalizer APO connected · SONIQ filters applied.",
+                        "Equalizer APO connected · SONIQ filters applied",
                         True,
                     )
                     applied_msg = (
-                        f"Applied '{p['title']}' to Equalizer APO ({ep_type}); "
-                        "existing config was preserved."
+                        f"Applied '{p['title']}' to Equalizer APO ({ep_type})"
                     )
                     if local_error:
-                        applied_msg += f" Local save failed: {local_error}"
-                        status_color = THEME["accent_bronze"]
+                        applied_msg += f" · local save failed: {local_error}"
+                        status_color = THEME["accent_gold"]
                     else:
                         status_color = THEME["accent_green"]
                 except (OSError, ValueError) as error:
                     logger.exception("Could not install SONIQ MAX Equalizer APO config")
                     self.update_apo_health(
-                        "Equalizer APO update failed · check config permissions.",
+                        "Equalizer APO update failed · check config permissions",
                         False,
                     )
                     if local_error:
                         applied_msg = f"Both local and Equalizer APO saves failed: {local_error}; {error}"
                         status_color = THEME["clip_red"]
                     else:
-                        applied_msg = f"Saved locally; Equalizer APO update failed: {error}"
+                        applied_msg = f"Saved locally · Equalizer APO update failed: {error}"
                         status_color = THEME["clip_red"]
 
         if update_status:
@@ -1031,15 +1056,15 @@ class SoniqDesktopApp(ctk.CTk):
         self.update_endpoint_pill(self.current_device_name, self.is_headphone)
         if self.force_full_range:
             self.show_toast(
-                "⚡ Full Sub-Bass Mode (20 Hz)",
-                "Fallback 65 Hz speaker high-pass filter bypassed for external subwoofer / full-range speakers.",
-                icon="⚡",
+                "Full sub-bass mode (20 Hz)",
+                "Fallback 65 Hz speaker high-pass filter bypassed",
+                icon="ok",
             )
         else:
             self.show_toast(
-                "🔊 65 Hz Speaker Protection",
-                "Fallback 65 Hz high-pass filter re-engaged for internal laptop speakers.",
-                icon="🔊",
+                "65 Hz speaker protection",
+                "Fallback 65 Hz high-pass filter re-engaged",
+                icon="●",
             )
 
     def is_device_default_effects_active(self):
@@ -1062,24 +1087,25 @@ class SoniqDesktopApp(ctk.CTk):
         if hasattr(self, "audio_content_monitor") and self.auto_app_enabled:
             self.audio_content_monitor.reconnect()
 
+        short_dev = self._format_device_name(dev_name)
         if is_hp:
-            mode_desc = "Headphones (Full 20 Hz Sub-Bass)"
-            pill_text = f"🎧 {dev_name[:22]}"
+            mode_desc = "Headphones (Full 20 Hz sub-bass)"
+            pill_text = short_dev
             dot_color = THEME["accent_green"]
         elif not hpf_fallback:
-            mode_desc = "Speakers (Windows Effects Active)"
-            pill_text = f"🔊 {dev_name[:24]}"
+            mode_desc = "Speakers (Windows effects active)"
+            pill_text = short_dev
             dot_color = THEME["accent_green"]
         elif self.force_full_range:
-            mode_desc = "External Subwoofer (Full 20 Hz Sub-Bass)"
-            pill_text = "⚡ Ext Subwoofer (Full Bass)"
+            mode_desc = "External subwoofer (Full 20 Hz sub-bass)"
+            pill_text = "Ext Subwoofer (Full range)"
             dot_color = THEME["accent_green"]
         else:
-            mode_desc = "Laptop Speakers (65 Hz Auto-Fallback)"
-            pill_text = f"🔊 {dev_name[:24]}"
+            mode_desc = "Laptop speakers (65 Hz auto-fallback)"
+            pill_text = short_dev
             dot_color = THEME["accent_gold"]
 
-        fx_mode_text = "🛡️ Win Effects: ON" if is_dev_fx else "⚡ Win Effects: OFF (Auto-Fallback Active)"
+        fx_mode_text = "Win effects: On" if is_dev_fx else "Win effects: Off (auto-fallback)"
 
         if getattr(self, "is_window_visible", True):
             if hasattr(self, "lbl_device_pill"):
@@ -1095,7 +1121,7 @@ class SoniqDesktopApp(ctk.CTk):
                     self.engine_mode,
                 )
             if hasattr(self, "lbl_status"):
-                self.lbl_status.configure(text=f"Endpoint: {dev_name} → {mode_desc} | {fx_mode_text}", text_color=THEME["accent_gold"])
+                self.lbl_status.configure(text=f"Endpoint: {dev_name} · {mode_desc} · {fx_mode_text}", text_color=THEME["text_dim"])
 
         self.apply_to_system_audio()
 
@@ -1119,8 +1145,8 @@ class SoniqDesktopApp(ctk.CTk):
                 return
             self.tab_audio.render_profiles(self.profiles, key)
             self.select_profile(key, apply_system=True)
-            self.lbl_status.configure(text=f"✓ Custom preset '{new_profile['title']}' saved and applied!", text_color=THEME["accent_green"])
-            self.show_toast(f"Preset Saved: {new_profile['title']}", "Applied to system audio", icon="💾")
+            self.lbl_status.configure(text=f"Custom preset '{new_profile['title']}' saved and applied", text_color=THEME["accent_green"])
+            self.show_toast(f"Saved: {new_profile['title']}", "Applied to system audio", icon="ok")
 
         prompt_save_custom_preset_dialog(self, cur_state, on_saved)
 
@@ -1208,7 +1234,7 @@ class SoniqDesktopApp(ctk.CTk):
             self.apply_to_system_audio()
             if hasattr(self, "tab_settings") and self.tab_settings:
                 self.tab_settings.update_engine_ui()
-            self.show_toast("Engine Restarted", self.audio_bridge.last_status_msg, icon="⚡")
+            self.show_toast("Engine restarted", self.audio_bridge.last_status_msg, icon="ok")
 
     def open_sound_cpl(self):
         open_sound_control_panel()
@@ -1460,24 +1486,24 @@ class SoniqDesktopApp(ctk.CTk):
             else:
                 self.master_switch.select()
             self.toggle_master_switch()
-            state = "ENHANCED (ON)" if self.is_enhanced else "BYPASSED (OFF)"
-            self.lbl_status.configure(text=f"⌨️ Global Hotkey: Effects {state}", text_color=THEME["accent_gold"])
-            self.show_toast("Hotkey: Master Switch", f"Effects {state}", icon="⌨️")
+            state = "On" if self.is_enhanced else "Off"
+            self.lbl_status.configure(text=f"Hotkey: Effects {state}", text_color=THEME["text_dim"])
+            self.show_toast("Hotkey: Master switch", f"Effects {state}", icon="●")
 
     def hotkey_toggle_night_mode(self):
         if hasattr(self, "tab_audio"):
             self.tab_audio.switch_night_mode.toggle()
             self.toggle_night_mode()
-            state = "ENABLED" if self.night_mode else "DISABLED"
-            self.lbl_status.configure(text=f"⌨️ Global Hotkey: Night Mode {state}", text_color=THEME["accent_gold"])
-            self.show_toast("Hotkey: Night Mode", f"Dialogue Leveler {state}", icon="🌙")
+            state = "Enabled" if self.night_mode else "Disabled"
+            self.lbl_status.configure(text=f"Hotkey: Night mode {state.lower()}", text_color=THEME["text_dim"])
+            self.show_toast("Hotkey: Night mode", f"Output target {state.lower()}", icon="●")
 
     def hotkey_select_profile(self, pkey):
         if pkey in self.profiles:
             self.select_profile(pkey, apply_system=True)
             title = self.profiles[pkey]["title"]
-            self.lbl_status.configure(text=f"⌨️ Global Hotkey: Profile switched to '{title}'", text_color=THEME["accent_green"])
-            self.show_toast(f"Hotkey: {title}", self.profiles[pkey].get("badge", "PRESET ACTIVE"), icon="⌨️")
+            self.lbl_status.configure(text=f"Hotkey: Switched to '{title}'", text_color=THEME["accent_green"])
+            self.show_toast(f"Hotkey: {title}", self.profiles[pkey].get("badge", "Active preset"), icon="●")
 
     # =========================================================================
     # System Startup & System Tray Integration
@@ -1514,13 +1540,13 @@ class SoniqDesktopApp(ctk.CTk):
                         pythonw = sys.executable.replace("python.exe", "pythonw.exe")
                         val = f'"{pythonw}" "{os.path.abspath(__file__)}" --minimized'
                 winreg.SetValueEx(key, "SONIQ_MAX", 0, winreg.REG_SZ, val)
-                self.lbl_status.configure(text="✓ Added to Windows Startup. Will run silently in tray on boot.", text_color=THEME["accent_green"])
+                self.lbl_status.configure(text="Added to Windows Startup (starts minimized in tray)", text_color=THEME["accent_green"])
             else:
                 try:
                     winreg.DeleteValue(key, "SONIQ_MAX")
                 except FileNotFoundError:
                     pass
-                self.lbl_status.configure(text="Removed from Windows Startup.", text_color=THEME["accent_bronze"])
+                self.lbl_status.configure(text="Removed from Windows Startup", text_color=THEME["text_dim"])
             winreg.CloseKey(key)
         except Exception as e:
             self.lbl_status.configure(text=f"Startup registry error: {e}", text_color=THEME["clip_red"])

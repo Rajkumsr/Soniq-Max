@@ -1,289 +1,262 @@
-"""SONIQ MAX audio controls and manually selected sound profiles.
-Renders a horizontally scrollable profile selector, selected-profile hero card,
-4 modular effect cards (Surround Sound, Bass Boost, Voices/Dialogue, Volume Stabilizer + Night Mode),
-haptic-style slider feedback, custom dark tooltips, and bottom action bar.
-"""
+"""SONIQ MAX audio controls and manually selected sound profiles."""
 import customtkinter as ctk
 from constants import THEME, DEFAULT_PROFILES
 from ui.fluent_effects import FluentTooltip, attach_haptic_slider_feedback
+
 
 class AudioTab(ctk.CTkFrame):
     def __init__(self, parent, controller):
         super().__init__(parent, fg_color="transparent")
         self.controller = controller
         self.profile_buttons = {}
+        self.profile_bar = None
         self._anim_timer = None
         self._anim_step = 0
-        self._hero_pulse_timer = None
 
         self.pack(fill="both", expand=True)
         self.build_content()
 
     def build_content(self):
-        # 1. Scrollable profile selector so custom presets remain usable.
+        # 1. Profile selector container (plain row by default; scrollable only when > 5 presets)
         self.prof_container = ctk.CTkFrame(self, fg_color="transparent")
-        self.prof_container.pack(fill="x", padx=4, pady=(2, 4))
+        self.prof_container.pack(fill="x", padx=4, pady=(4, 8))
 
-        self.profile_bar = ctk.CTkScrollableFrame(
-            self.prof_container,
-            orientation="horizontal",
-            height=48,
-            fg_color="transparent",
-            scrollbar_button_color=THEME["pill_border"],
-            scrollbar_button_hover_color=THEME["accent_bronze"],
-        )
-        self.profile_bar.pack(fill="x")
-
-        # 2. Manually selected profile, distinct from Soniq Sense's background choice.
+        # 2. Active preset summary card (quiet hairline; accent stays on active controls)
         self.active_hero_card = ctk.CTkFrame(
             self,
             fg_color=THEME["card_bg"],
             corner_radius=12,
-            border_width=2,
-            border_color=THEME["accent_gold"]
+            border_width=1,
+            border_color=THEME["card_border"]
         )
-        self.active_hero_card.pack(fill="x", padx=4, pady=(2, 6))
+        self.active_hero_card.pack(fill="x", padx=4, pady=(0, 8))
 
-        hero_left = ctk.CTkFrame(self.active_hero_card, fg_color="transparent")
-        hero_left.pack(side="left", padx=14, pady=8)
+        hero_body = ctk.CTkFrame(self.active_hero_card, fg_color="transparent")
+        hero_body.pack(fill="x", padx=16, pady=12)
 
-        self.hero_icon = ctk.CTkLabel(
-            hero_left,
-            text="🎵",
-            font=ctk.CTkFont(family="Segoe UI", size=22)
-        )
-        self.hero_icon.pack(side="left", padx=(0, 10))
-
-        hero_title_box = ctk.CTkFrame(hero_left, fg_color="transparent")
-        hero_title_box.pack(side="left")
-
-        hero_row = ctk.CTkFrame(hero_title_box, fg_color="transparent")
-        hero_row.pack(anchor="w")
+        hero_row = ctk.CTkFrame(hero_body, fg_color="transparent")
+        hero_row.pack(fill="x")
 
         self.hero_title = ctk.CTkLabel(
             hero_row,
-            text="MUSIC",
-            font=ctk.CTkFont(family="Segoe UI", size=13, weight="bold"),
+            text="Music",
+            font=ctk.CTkFont(family="Segoe UI", size=14, weight="bold"),
             text_color=THEME["text_main"]
         )
-        self.hero_title.pack(side="left", padx=(0, 8))
+        self.hero_title.pack(side="left")
 
         self.hero_badge = ctk.CTkLabel(
             hero_row,
-            text="HI-FI / BASS",
-            font=ctk.CTkFont(family="Segoe UI", size=9, weight="bold"),
+            text="Selected",
+            font=ctk.CTkFont(family="Consolas", size=10),
             fg_color=THEME["pill_bg"],
-            text_color=THEME["accent_gold"],
-            corner_radius=5,
+            text_color=THEME["text_dim"],
+            corner_radius=6,
             padx=8,
-            pady=1
+            pady=2
         )
-        self.hero_badge.pack(side="left")
+        self.hero_badge.pack(side="left", padx=(8, 0))
 
         self.hero_desc = ctk.CTkLabel(
-            hero_title_box,
+            hero_body,
             text="Hi-Fi psychoacoustic bass synthesis and crystal clarity with a balanced soundstage.",
-            font=ctk.CTkFont(family="Segoe UI", size=10),
+            font=ctk.CTkFont(family="Segoe UI", size=11),
             text_color=THEME["text_dim"],
             anchor="w"
         )
-        self.hero_desc.pack(anchor="w", pady=(1, 0))
+        self.hero_desc.pack(anchor="w", pady=(4, 0))
+
         self.hero_auto_note = ctk.CTkLabel(
-            hero_title_box,
+            hero_body,
             text="",
-            font=ctk.CTkFont(family="Segoe UI", size=10, weight="bold"),
+            font=ctk.CTkFont(family="Segoe UI", size=11),
             text_color=THEME["accent_gold"],
             anchor="w",
         )
-        self.hero_auto_note.pack(anchor="w", pady=(3, 0))
+        self.hero_auto_note.pack(anchor="w", pady=(4, 0))
         self.update_auto_mode_indicator(self.controller.auto_app_enabled)
 
-        # 3. The 4 Signature Effect Cards (2x2 Grid)
+        # 3. Four Effect Cards (2x2 Grid, consistent 4px rhythm and quiet hairline borders)
         self.deck_frame = ctk.CTkFrame(self, fg_color="transparent")
-        self.deck_frame.pack(fill="both", expand=True, padx=4, pady=(0, 4))
+        self.deck_frame.pack(fill="both", expand=True, padx=0, pady=(0, 8))
         self.deck_frame.grid_columnconfigure((0, 1), weight=1, uniform="c")
         self.deck_frame.grid_rowconfigure((0, 1), weight=1, uniform="r")
 
-        # Card 1: Surround Sound
-        self.c1 = ctk.CTkFrame(self.deck_frame, fg_color=THEME["card_bg"], corner_radius=12, border_width=1, border_color=THEME["accent_bronze"])
-        self.c1.grid(row=0, column=0, padx=6, pady=6, sticky="nsew")
+        # Card 1: Stereo width
+        self.c1 = ctk.CTkFrame(self.deck_frame, fg_color=THEME["card_bg"], corner_radius=12, border_width=1, border_color=THEME["card_border"])
+        self.c1.grid(row=0, column=0, padx=4, pady=4, sticky="nsew")
 
         c1_top = ctk.CTkFrame(self.c1, fg_color="transparent")
-        c1_top.pack(fill="x", padx=14, pady=(10, 2))
+        c1_top.pack(fill="x", padx=16, pady=(12, 4))
 
-        c1_title = ctk.CTkLabel(c1_top, text="🌐 STEREO WIDTH", font=ctk.CTkFont(family="Segoe UI", size=13, weight="bold"), text_color=THEME["accent_gold"])
-        c1_title.pack(side="left")
+        ctk.CTkLabel(c1_top, text="Stereo width", font=ctk.CTkFont(family="Segoe UI", size=13, weight="bold"), text_color=THEME["text_main"]).pack(side="left")
 
         self.switch_card_spatial = ctk.CTkSwitch(
-            c1_top, text="ON", font=ctk.CTkFont(family="Segoe UI", size=10, weight="bold"),
-            text_color=THEME["accent_gold"], progress_color=THEME["accent_bronze"], width=42,
+            c1_top, text="On", font=ctk.CTkFont(family="Segoe UI", size=11),
+            text_color=THEME["text_dim"], progress_color=THEME["accent_bronze"], width=44,
             command=lambda: self.on_effect_card_toggled("spatial", self.switch_card_spatial, self.c1)
         )
         self.switch_card_spatial.select()
         self.switch_card_spatial.pack(side="right")
 
-        c1_desc = ctk.CTkLabel(self.c1, text="Adjusts a simple left/right channel mix; results vary by recording and device.", font=ctk.CTkFont(family="Segoe UI", size=10), text_color=THEME["text_dim"], justify="left")
-        c1_desc.pack(anchor="w", padx=14, pady=(0, 4))
+        self.c1_desc = ctk.CTkLabel(self.c1, text="Center-preserving Mid/Side stereo widener", font=ctk.CTkFont(family="Segoe UI", size=11), text_color=THEME["text_dim"], justify="left")
+        self.c1_desc.pack(anchor="w", padx=16, pady=(0, 8))
 
-        self.lbl_spatial = ctk.CTkLabel(self.c1, text="Stereo Width: 1.65x", font=ctk.CTkFont(family="Segoe UI", size=11, weight="bold"), text_color=THEME["text_main"])
-        self.lbl_spatial.pack(anchor="w", padx=14)
+        self.lbl_spatial = ctk.CTkLabel(self.c1, text="Stereo width: 1.35x", font=ctk.CTkFont(family="Consolas", size=11, weight="bold"), text_color=THEME["text_main"])
+        self.lbl_spatial.pack(anchor="w", padx=16)
 
         self.slider_spatial = ctk.CTkSlider(self.c1, from_=100, to=250, number_of_steps=150, progress_color=THEME["accent_bronze"], button_color=THEME["accent_gold"], command=self.controller.on_slider_spatial)
-        self.slider_spatial.pack(fill="x", padx=14, pady=(2, 4))
-        attach_haptic_slider_feedback(self.slider_spatial, expand_len=18)
+        self.slider_spatial.pack(fill="x", padx=16, pady=(4, 4))
+        attach_haptic_slider_feedback(self.slider_spatial)
 
-        c1_badge = ctk.CTkLabel(self.c1, text="Stereo Channel Mix • No Haas Delay Processing", font=ctk.CTkFont(family="Consolas", size=9), text_color=THEME["text_subtle"])
-        c1_badge.pack(anchor="w", padx=14, pady=(0, 8))
+        self.c1_badge = ctk.CTkLabel(self.c1, text="Mid/Side width · HRTF binaural on headphones", font=ctk.CTkFont(family="Consolas", size=10), text_color=THEME["text_subtle"])
+        self.c1_badge.pack(anchor="w", padx=16, pady=(0, 12))
 
-        # Tooltip on Spatial Audio
         FluentTooltip(
             self.switch_card_spatial,
-            title="Stereo Width Mix",
-            text="Adjusts the amount of opposite-channel signal mixed into each stereo channel. This is not binaural or Haas-delay processing."
+            title="Stereo width",
+            text="Expands side stereo energy while keeping center dialogue intact",
         )
 
-        # Card 2: Bass Boost
-        self.c2 = ctk.CTkFrame(self.deck_frame, fg_color=THEME["card_bg"], corner_radius=12, border_width=1, border_color=THEME["accent_bronze"])
-        self.c2.grid(row=0, column=1, padx=6, pady=6, sticky="nsew")
+        # Card 2: Bass boost
+        self.c2 = ctk.CTkFrame(self.deck_frame, fg_color=THEME["card_bg"], corner_radius=12, border_width=1, border_color=THEME["card_border"])
+        self.c2.grid(row=0, column=1, padx=4, pady=4, sticky="nsew")
 
         c2_top = ctk.CTkFrame(self.c2, fg_color="transparent")
-        c2_top.pack(fill="x", padx=14, pady=(10, 2))
+        c2_top.pack(fill="x", padx=16, pady=(12, 4))
 
-        c2_title = ctk.CTkLabel(c2_top, text="⚡ BASS BOOST", font=ctk.CTkFont(family="Segoe UI", size=13, weight="bold"), text_color=THEME["accent_gold"])
-        c2_title.pack(side="left")
+        ctk.CTkLabel(c2_top, text="Bass boost", font=ctk.CTkFont(family="Segoe UI", size=13, weight="bold"), text_color=THEME["text_main"]).pack(side="left")
 
         self.switch_card_bass = ctk.CTkSwitch(
-            c2_top, text="ON", font=ctk.CTkFont(family="Segoe UI", size=10, weight="bold"),
-            text_color=THEME["accent_gold"], progress_color=THEME["accent_bronze"], width=42,
+            c2_top, text="On", font=ctk.CTkFont(family="Segoe UI", size=11),
+            text_color=THEME["text_dim"], progress_color=THEME["accent_bronze"], width=44,
             command=lambda: self.on_effect_card_toggled("bass", self.switch_card_bass, self.c2)
         )
         self.switch_card_bass.select()
         self.switch_card_bass.pack(side="right")
 
-        c2_desc = ctk.CTkLabel(self.c2, text="Adds upper-bass EQ. The actual low-frequency response depends on your speakers.", font=ctk.CTkFont(family="Segoe UI", size=10), text_color=THEME["text_dim"], justify="left")
-        c2_desc.pack(anchor="w", padx=14, pady=(0, 4))
+        self.c2_desc = ctk.CTkLabel(self.c2, text="Sub-bass harmonic synthesis and low-end punch", font=ctk.CTkFont(family="Segoe UI", size=11), text_color=THEME["text_dim"], justify="left")
+        self.c2_desc.pack(anchor="w", padx=16, pady=(0, 8))
 
-        self.lbl_bass = ctk.CTkLabel(self.c2, text="Bass EQ: 75%", font=ctk.CTkFont(family="Segoe UI", size=11, weight="bold"), text_color=THEME["text_main"])
-        self.lbl_bass.pack(anchor="w", padx=14)
+        self.lbl_bass = ctk.CTkLabel(self.c2, text="Bass boost: 80%", font=ctk.CTkFont(family="Consolas", size=11, weight="bold"), text_color=THEME["text_main"])
+        self.lbl_bass.pack(anchor="w", padx=16)
 
         self.slider_bass = ctk.CTkSlider(self.c2, from_=0, to=100, number_of_steps=100, progress_color=THEME["accent_bronze"], button_color=THEME["accent_gold"], command=self.controller.on_slider_bass)
-        self.slider_bass.pack(fill="x", padx=14, pady=(2, 4))
-        attach_haptic_slider_feedback(self.slider_bass, expand_len=18)
+        self.slider_bass.pack(fill="x", padx=16, pady=(4, 4))
+        attach_haptic_slider_feedback(self.slider_bass)
 
-        c2_badge = ctk.CTkLabel(self.c2, text="Static EQ Filters • No Harmonic Synthesis", font=ctk.CTkFont(family="Consolas", size=9), text_color=THEME["text_subtle"])
-        c2_badge.pack(anchor="w", padx=14, pady=(0, 8))
+        self.c2_badge = ctk.CTkLabel(self.c2, text="130 Hz harmonic exciter · 28 Hz subsonic guard", font=ctk.CTkFont(family="Consolas", size=10), text_color=THEME["text_subtle"])
+        self.c2_badge.pack(anchor="w", padx=16, pady=(0, 12))
 
-        # Tooltip on Bass Boost
         FluentTooltip(
             self.switch_card_bass,
-            title="Bass EQ",
-            text="Applies static bass shelving and peak EQ. It does not synthesize missing bass harmonics."
+            title="Bass boost",
+            text="Synthesizes 2nd and 3rd harmonics below 130 Hz in VST mode, or applies bass EQ in APO-only mode",
         )
 
-        # Card 3: Voices / Dialogue Clarity
-        self.c3 = ctk.CTkFrame(self.deck_frame, fg_color=THEME["card_bg"], corner_radius=12, border_width=1, border_color=THEME["accent_bronze"])
-        self.c3.grid(row=1, column=0, padx=6, pady=6, sticky="nsew")
+        # Card 3: Dialogue clarity
+        self.c3 = ctk.CTkFrame(self.deck_frame, fg_color=THEME["card_bg"], corner_radius=12, border_width=1, border_color=THEME["card_border"])
+        self.c3.grid(row=1, column=0, padx=4, pady=4, sticky="nsew")
 
         c3_top = ctk.CTkFrame(self.c3, fg_color="transparent")
-        c3_top.pack(fill="x", padx=14, pady=(10, 2))
+        c3_top.pack(fill="x", padx=16, pady=(12, 4))
 
-        c3_title = ctk.CTkLabel(c3_top, text="🗣️ VOICES (DIALOGUE)", font=ctk.CTkFont(family="Segoe UI", size=13, weight="bold"), text_color=THEME["accent_gold"])
-        c3_title.pack(side="left")
+        ctk.CTkLabel(c3_top, text="Dialogue clarity", font=ctk.CTkFont(family="Segoe UI", size=13, weight="bold"), text_color=THEME["text_main"]).pack(side="left")
 
         self.switch_card_clarity = ctk.CTkSwitch(
-            c3_top, text="ON", font=ctk.CTkFont(family="Segoe UI", size=10, weight="bold"),
-            text_color=THEME["accent_gold"], progress_color=THEME["accent_bronze"], width=42,
+            c3_top, text="On", font=ctk.CTkFont(family="Segoe UI", size=11),
+            text_color=THEME["text_dim"], progress_color=THEME["accent_bronze"], width=44,
             command=lambda: self.on_effect_card_toggled("clarity", self.switch_card_clarity, self.c3)
         )
         self.switch_card_clarity.select()
         self.switch_card_clarity.pack(side="right")
 
-        c3_desc = ctk.CTkLabel(self.c3, text="Adds fixed presence EQ; it does not isolate voices or suppress background noise.", font=ctk.CTkFont(family="Segoe UI", size=10), text_color=THEME["text_dim"], justify="left")
-        c3_desc.pack(anchor="w", padx=14, pady=(0, 4))
+        self.c3_desc = ctk.CTkLabel(self.c3, text="Vocal formant presence and 300 Hz mud reduction", font=ctk.CTkFont(family="Segoe UI", size=11), text_color=THEME["text_dim"], justify="left")
+        self.c3_desc.pack(anchor="w", padx=16, pady=(0, 8))
 
-        self.lbl_clarity = ctk.CTkLabel(self.c3, text="Vocal Clarity: 80%", font=ctk.CTkFont(family="Segoe UI", size=11, weight="bold"), text_color=THEME["text_main"])
-        self.lbl_clarity.pack(anchor="w", padx=14)
+        self.lbl_clarity = ctk.CTkLabel(self.c3, text="Vocal clarity: 60%", font=ctk.CTkFont(family="Consolas", size=11, weight="bold"), text_color=THEME["text_main"])
+        self.lbl_clarity.pack(anchor="w", padx=16)
 
         self.slider_clarity = ctk.CTkSlider(self.c3, from_=0, to=100, number_of_steps=100, progress_color=THEME["accent_bronze"], button_color=THEME["accent_gold"], command=self.controller.on_slider_clarity)
-        self.slider_clarity.pack(fill="x", padx=14, pady=(2, 4))
-        attach_haptic_slider_feedback(self.slider_clarity, expand_len=18)
+        self.slider_clarity.pack(fill="x", padx=16, pady=(4, 4))
+        attach_haptic_slider_feedback(self.slider_clarity)
 
-        c3_badge = ctk.CTkLabel(self.c3, text="2.8 kHz Presence Peak • 7.0 kHz High Shelf", font=ctk.CTkFont(family="Consolas", size=9), text_color=THEME["text_subtle"])
-        c3_badge.pack(anchor="w", padx=14, pady=(0, 8))
+        self.c3_badge = ctk.CTkLabel(self.c3, text="2.9 kHz formant · 300 Hz notch · 7.5 kHz de-esser", font=ctk.CTkFont(family="Consolas", size=10), text_color=THEME["text_subtle"])
+        self.c3_badge.pack(anchor="w", padx=16, pady=(0, 12))
 
-        # Tooltip on Voices
         FluentTooltip(
             self.switch_card_clarity,
-            title="Dialogue Presence EQ",
-            text="Applies static presence and high-shelf EQ. It may improve perceived speech clarity but does not isolate dialogue or suppress noise."
+            title="Dialogue clarity",
+            text="Boosts speech formants and trims lower-mid mud; does not suppress background noise",
         )
 
-        # Card 4: Output Level & Night Mode
-        self.c4 = ctk.CTkFrame(self.deck_frame, fg_color=THEME["card_bg"], corner_radius=12, border_width=1, border_color=THEME["accent_bronze"])
-        self.c4.grid(row=1, column=1, padx=6, pady=6, sticky="nsew")
+        # Card 4: Output level & Night mode
+        self.c4 = ctk.CTkFrame(self.deck_frame, fg_color=THEME["card_bg"], corner_radius=12, border_width=1, border_color=THEME["card_border"])
+        self.c4.grid(row=1, column=1, padx=4, pady=4, sticky="nsew")
 
         c4_top = ctk.CTkFrame(self.c4, fg_color="transparent")
-        c4_top.pack(fill="x", padx=14, pady=(10, 2))
+        c4_top.pack(fill="x", padx=16, pady=(12, 4))
 
-        c4_title = ctk.CTkLabel(c4_top, text="🔊 OUTPUT LEVEL", font=ctk.CTkFont(family="Segoe UI", size=13, weight="bold"), text_color=THEME["accent_gold"])
-        c4_title.pack(side="left")
+        ctk.CTkLabel(c4_top, text="Output level", font=ctk.CTkFont(family="Segoe UI", size=13, weight="bold"), text_color=THEME["text_main"]).pack(side="left")
 
         self.switch_card_volume = ctk.CTkSwitch(
-            c4_top, text="ON", font=ctk.CTkFont(family="Segoe UI", size=10, weight="bold"),
-            text_color=THEME["accent_gold"], progress_color=THEME["accent_bronze"], width=42,
+            c4_top, text="On", font=ctk.CTkFont(family="Segoe UI", size=11),
+            text_color=THEME["text_dim"], progress_color=THEME["accent_bronze"], width=44,
             command=lambda: self.on_effect_card_toggled("volume", self.switch_card_volume, self.c4)
         )
         self.switch_card_volume.select()
         self.switch_card_volume.pack(side="right")
 
-        c4_desc = ctk.CTkFrame(self.c4, fg_color="transparent")
-        c4_desc.pack(fill="x", padx=14, pady=(0, 4))
+        c4_desc_row = ctk.CTkFrame(self.c4, fg_color="transparent")
+        c4_desc_row.pack(fill="x", padx=16, pady=(0, 8))
 
-        c4_text = ctk.CTkLabel(c4_desc, text="Sets output trim with estimated EQ headroom compensation; this is not a hard limiter.", font=ctk.CTkFont(family="Segoe UI", size=10), text_color=THEME["text_dim"], justify="left")
-        c4_text.pack(side="left")
+        self.c4_desc = ctk.CTkLabel(c4_desc_row, text="Output trim with lookahead peak limiting", font=ctk.CTkFont(family="Segoe UI", size=11), text_color=THEME["text_dim"], justify="left")
+        self.c4_desc.pack(side="left")
 
         self.switch_night_mode = ctk.CTkSwitch(
-            c4_desc, text="🌙 Night Mode", font=ctk.CTkFont(family="Segoe UI", size=10, weight="bold"),
-            text_color=THEME["text_main"], progress_color=THEME["accent_bronze"], width=40,
+            c4_desc_row, text="Night mode", font=ctk.CTkFont(family="Segoe UI", size=11),
+            text_color=THEME["text_dim"], progress_color=THEME["accent_bronze"], width=40,
             command=self.controller.toggle_night_mode
         )
         if self.controller.night_mode:
             self.switch_night_mode.select()
         self.switch_night_mode.pack(side="right")
 
-        self.lbl_volume = ctk.CTkLabel(self.c4, text="Output Level Trim: +5.5 dB", font=ctk.CTkFont(family="Segoe UI", size=11, weight="bold"), text_color=THEME["text_main"])
-        self.lbl_volume.pack(anchor="w", padx=14)
+        self.lbl_volume = ctk.CTkLabel(self.c4, text="Output level trim: +3.5 dB", font=ctk.CTkFont(family="Consolas", size=11, weight="bold"), text_color=THEME["text_main"])
+        self.lbl_volume.pack(anchor="w", padx=16)
 
         self.slider_volume = ctk.CTkSlider(self.c4, from_=0, to=120, number_of_steps=120, progress_color=THEME["accent_bronze"], button_color=THEME["accent_gold"], command=self.controller.on_slider_volume)
-        self.slider_volume.pack(fill="x", padx=14, pady=(2, 4))
-        attach_haptic_slider_feedback(self.slider_volume, expand_len=18)
+        self.slider_volume.pack(fill="x", padx=16, pady=(4, 4))
+        attach_haptic_slider_feedback(self.slider_volume)
 
-        c4_badge = ctk.CTkLabel(self.c4, text="Static Preamp Trim • No Limiter or Compressor", font=ctk.CTkFont(family="Consolas", size=9), text_color=THEME["text_subtle"])
-        c4_badge.pack(anchor="w", padx=14, pady=(0, 8))
+        self.c4_badge = ctk.CTkLabel(self.c4, text="4 ms lookahead limiter · -0.2 dBFS ceiling", font=ctk.CTkFont(family="Consolas", size=10), text_color=THEME["text_subtle"])
+        self.c4_badge.pack(anchor="w", padx=16, pady=(0, 12))
 
-        # Tooltip on Volume & Night Mode
         FluentTooltip(
             self.switch_card_volume,
-            title="Output Preamp Trim",
-            text="Raises or lowers the output target. Static headroom compensation estimates filter peaks but cannot guarantee protection from clipping."
+            title="Output level",
+            text="Adjusts output gain with EQ peak headroom compensation",
         )
         FluentTooltip(
             self.switch_night_mode,
-            title="Night Mode Output Trim",
-            text="Subtracts 2 dB from the requested output-level target before headroom compensation. It does not compress dynamic range."
+            title="Night mode",
+            text="Subtracts 2 dB from the output target before headroom compensation",
         )
 
         # 4. Bottom Action Bar
         self.action_bar = ctk.CTkFrame(self, fg_color="transparent")
-        self.action_bar.pack(fill="x", padx=6, pady=(4, 2))
+        self.action_bar.pack(fill="x", padx=4, pady=(0, 4))
 
         self.btn_reset = ctk.CTkButton(
             self.action_bar,
-            text="↺ Reset Profile",
+            text="Reset profile",
             font=ctk.CTkFont(family="Segoe UI", size=11),
             fg_color=THEME["pill_bg"],
             text_color=THEME["text_dim"],
             hover_color=THEME["btn_secondary_hover"],
+            border_width=1,
+            border_color=THEME["pill_border"],
+            corner_radius=8,
             height=32,
             command=self.controller.reset_profile_defaults
         )
@@ -291,11 +264,12 @@ class AudioTab(ctk.CTkFrame):
 
         self.btn_apply = ctk.CTkButton(
             self.action_bar,
-            text="⚡ Apply to System Audio",
+            text="Apply to system audio",
             font=ctk.CTkFont(family="Segoe UI", size=11, weight="bold"),
             fg_color=THEME["btn_primary"],
-            text_color=THEME["text_main"],
+            text_color=THEME["accent_fg"],
             hover_color=THEME["btn_primary_hover"],
+            corner_radius=8,
             height=32,
             command=self.controller.apply_to_system_audio
         )
@@ -303,11 +277,14 @@ class AudioTab(ctk.CTkFrame):
 
         self.btn_save_custom = ctk.CTkButton(
             self.action_bar,
-            text="💾 Save Custom Preset",
+            text="Save custom preset",
             font=ctk.CTkFont(family="Segoe UI", size=11),
             fg_color=THEME["pill_bg"],
-            text_color=THEME["accent_gold"],
+            text_color=THEME["text_main"],
             hover_color=THEME["btn_secondary_hover"],
+            border_width=1,
+            border_color=THEME["pill_border"],
+            corner_radius=8,
             height=32,
             command=self.controller.prompt_save_custom_preset
         )
@@ -315,65 +292,103 @@ class AudioTab(ctk.CTkFrame):
 
         self.btn_delete_custom = ctk.CTkButton(
             self.action_bar,
-            text="🗑️ Delete Preset",
+            text="Delete preset",
             font=ctk.CTkFont(family="Segoe UI", size=11),
             fg_color=THEME["pill_bg"],
             text_color=THEME["clip_red"],
             hover_color=THEME["btn_secondary_hover"],
+            border_width=1,
+            border_color=THEME["pill_border"],
+            corner_radius=8,
             height=32,
             command=self.on_delete_custom_clicked
         )
 
-    def on_effect_card_toggled(self, card_name, switch_widget, card_frame):
-        """Updates effect card border styling dynamically based on toggle state."""
-        is_on = bool(switch_widget.get())
-        if is_on:
-            card_frame.configure(border_color=THEME["accent_bronze"])
+    def update_engine_descriptions(self, vst_active):
+        """Synchronize card subtitles with whether the native VST engine or APO fallback is active."""
+        if not hasattr(self, "c1_desc"):
+            return
+        if vst_active:
+            self.c1_desc.configure(text="Center-preserving Mid/Side stereo widener")
+            self.c1_badge.configure(text="Mid/Side width · HRTF binaural on headphones")
+            self.c2_desc.configure(text="Sub-bass harmonic synthesis and low-end punch")
+            self.c2_badge.configure(text="130 Hz harmonic exciter · 28 Hz subsonic guard")
+            self.c3_desc.configure(text="Vocal formant presence and 300 Hz mud reduction")
+            self.c3_badge.configure(text="2.9 kHz formant · 300 Hz notch · 7.5 kHz de-esser")
+            self.c4_desc.configure(text="Output trim with lookahead peak limiting")
+            self.c4_badge.configure(text="4 ms lookahead limiter · -0.2 dBFS ceiling")
         else:
-            card_frame.configure(border_color=THEME["card_border"])
+            self.c1_desc.configure(text="Left/right channel mix; results vary by device")
+            self.c1_badge.configure(text="Stereo channel mix · no Haas delay")
+            self.c2_desc.configure(text="Upper-bass EQ; low-end depends on speakers")
+            self.c2_badge.configure(text="Static EQ filters · no harmonic synthesis")
+            self.c3_desc.configure(text="Fixed presence EQ; does not isolate dialogue")
+            self.c3_badge.configure(text="2.8 kHz presence peak · 7.0 kHz high shelf")
+            self.c4_desc.configure(text="Output trim with estimated EQ headroom")
+            self.c4_badge.configure(text="Static preamp trim · no limiter")
+
+    def on_effect_card_toggled(self, card_name, switch_widget, card_frame):
+        """Updates switch state label and notifies controller."""
+        is_on = bool(switch_widget.get())
+        switch_widget.configure(
+            text="On" if is_on else "Off",
+            text_color=THEME["text_dim"] if is_on else THEME["text_subtle"],
+        )
+        card_frame.configure(border_color=THEME["card_border"])
         self.controller.on_card_switch_toggled(card_name)
 
     def render_profiles(self, profiles, active_key):
-        """Renders the horizontal capsule buttons for all profiles."""
-        for w in self.profile_bar.winfo_children():
+        """Renders profile selector buttons without an unused scrollbar when items fit."""
+        for w in self.prof_container.winfo_children():
             w.destroy()
         self.profile_buttons = {}
+
+        if len(profiles) > 5:
+            self.profile_bar = ctk.CTkScrollableFrame(
+                self.prof_container,
+                orientation="horizontal",
+                height=40,
+                fg_color="transparent",
+                scrollbar_button_color=THEME["pill_border"],
+                scrollbar_button_hover_color=THEME["accent_bronze"],
+            )
+        else:
+            self.profile_bar = ctk.CTkFrame(self.prof_container, fg_color="transparent")
+        self.profile_bar.pack(fill="x")
 
         for index, (key, p) in enumerate(profiles.items()):
             is_active = (key == active_key)
             btn = ctk.CTkButton(
                 self.profile_bar,
-                text=f"{p.get('icon', '🎵')} {p['title'].upper()}",
-                font=ctk.CTkFont(family="Segoe UI", size=10, weight="bold"),
+                text=p["title"],
+                font=ctk.CTkFont(family="Segoe UI", size=12, weight="bold" if is_active else "normal"),
                 fg_color=THEME["btn_primary"] if is_active else THEME["pill_bg"],
                 border_color=THEME["accent_gold"] if is_active else THEME["pill_border"],
-                border_width=2 if is_active else 1,
-                text_color=THEME["text_main"] if is_active else THEME["text_dim"],
+                border_width=1,
+                text_color=THEME["accent_fg"] if is_active else THEME["text_dim"],
                 hover_color=THEME["btn_primary_hover"] if is_active else THEME["btn_secondary_hover"],
-                height=34,
-                width=190,
-                corner_radius=10,
+                height=36,
+                width=140,
+                corner_radius=8,
                 command=lambda k=key: self.controller.select_profile(k)
             )
-            btn.pack(side="left", padx=(0 if index == 0 else 6, 0), pady=(2, 4))
+            btn.pack(side="left", padx=(0 if index == 0 else 8, 0), pady=0)
             self.profile_buttons[key] = btn
 
-            # Tooltip for each preset
             FluentTooltip(
                 btn,
-                title=f"{p.get('icon', '🎵')} {p['title']}",
-                text=p.get("desc", "Optimized sound profile.")
+                title=p["title"],
+                text=p.get("desc", "Optimized sound profile"),
             )
 
         self.update_active_hero_card(active_key, profiles.get(active_key, {}))
 
     def update_active_hero_card(self, key, profile):
-        """Update the manually selected profile, not the automatic processing state."""
+        """Update the manually selected profile card cleanly."""
         if not profile:
             return
-        self.hero_icon.configure(text=profile.get("icon", "🎵"))
-        self.hero_title.configure(text=profile.get("title", "CUSTOM").upper())
-        self.hero_badge.configure(text="SELECTED")
+        self.hero_title.configure(text=profile.get("title", "Custom"))
+        self.hero_badge.configure(text="Selected")
         self.hero_desc.configure(text=profile.get("desc", "Optimized sound profile."))
 
         if key not in DEFAULT_PROFILES and hasattr(self, "btn_delete_custom"):
@@ -381,55 +396,31 @@ class AudioTab(ctk.CTkFrame):
         elif hasattr(self, "btn_delete_custom"):
             self.btn_delete_custom.pack_forget()
 
-        # Soft Accent Glow Pulse on the hero card
-        self.active_hero_card.configure(
-            border_color="#ffffff",
-            fg_color=THEME["pill_bg"]
-        )
-        if self._hero_pulse_timer:
-            try:
-                self.after_cancel(self._hero_pulse_timer)
-            except Exception:
-                pass
-
-        def _settle():
-            if self.active_hero_card.winfo_exists():
-                self.active_hero_card.configure(
-                    border_color=THEME["accent_gold"],
-                    fg_color=THEME["card_bg"]
-                )
-
-        self._hero_pulse_timer = self.after(200, _settle)
-
     def update_auto_mode_indicator(self, enabled):
         if enabled:
-            note = "Auto-Adapt is on. Assigned presets apply quietly; your manual selection stays visible."
+            note = "Soniq Sense auto-adapt is on; your manual preset remains selected here"
         else:
-            note = "Auto-Adapt is off. Your selected preset is used for playback."
+            note = "Soniq Sense auto-adapt is off; this preset is applied directly"
         self.hero_auto_note.configure(text=note)
 
     def highlight_profile_button(self, active_key):
-        """Updates active button visual styling and synchronizes hero card."""
+        """Updates active button styling and synchronizes summary card."""
         for k, btn in self.profile_buttons.items():
             if k == active_key:
                 btn.configure(
-                    fg_color=THEME["btn_primary_hover"],
-                    border_color=THEME["accent_gold"],
-                    border_width=2,
-                    text_color="#ffffff"
-                )
-                self.after(220, lambda b=btn: b.configure(
                     fg_color=THEME["btn_primary"],
                     border_color=THEME["accent_gold"],
-                    border_width=2,
-                    text_color=THEME["text_main"]
-                ) if b.winfo_exists() else None)
+                    text_color=THEME["accent_fg"],
+                    hover_color=THEME["btn_primary_hover"],
+                    font=ctk.CTkFont(family="Segoe UI", size=12, weight="bold"),
+                )
             else:
                 btn.configure(
                     fg_color=THEME["pill_bg"],
                     border_color=THEME["pill_border"],
-                    border_width=1,
-                    text_color=THEME["text_dim"]
+                    text_color=THEME["text_dim"],
+                    hover_color=THEME["btn_secondary_hover"],
+                    font=ctk.CTkFont(family="Segoe UI", size=12, weight="normal"),
                 )
 
         p = self.controller.profiles.get(active_key, {})
@@ -442,16 +433,11 @@ class AudioTab(ctk.CTkFrame):
         p = self.controller.profiles.get(active_key, {})
         title = p.get("title", active_key)
         self.controller.delete_custom_preset_from_disk(active_key)
-        self.controller.show_toast("Preset Deleted", f"'{title}' was removed", icon="🗑️")
+        self.controller.show_toast("Preset deleted", f"'{title}' was removed", icon="●")
 
     def animate_staggered_entrance(self):
-        """Cascades effect cards smoothly upon view activation."""
-        for idx, c in enumerate([self.c1, self.c2, self.c3, self.c4]):
-            try:
-                c.grid_remove()
-                self.after(idx * 24, lambda card=c: card.grid() if card.winfo_exists() else None)
-            except Exception:
-                pass
+        """No-op to keep tab transitions steady without grid reflow flicker."""
+        return
 
     def cancel_slider_animation(self):
         """Immediately halts any in-progress slider interpolation."""
@@ -463,10 +449,7 @@ class AudioTab(ctk.CTkFrame):
             self._anim_timer = None
 
     def animate_sliders_to_profile(self, profile, duration_ms=160, steps=6):
-        """
-        Smoothly interpolates audio sliders and labels to target profile values.
-        Uses a lightweight cubic ease-out curve (~160ms). Zero disk I/O occurs during animation.
-        """
+        """Smoothly interpolates audio sliders and labels to target profile values."""
         self.cancel_slider_animation()
 
         try:
@@ -505,16 +488,16 @@ class AudioTab(ctk.CTkFrame):
 
             if self.winfo_exists():
                 self.slider_bass.set(cur_b)
-                self.lbl_bass.configure(text=f"Bass EQ: {int(cur_b)}%")
+                self.lbl_bass.configure(text=f"Bass boost: {int(cur_b)}%")
 
                 self.slider_clarity.set(cur_c)
-                self.lbl_clarity.configure(text=f"Vocal Clarity: {int(cur_c)}%")
+                self.lbl_clarity.configure(text=f"Vocal clarity: {int(cur_c)}%")
 
                 self.slider_spatial.set(cur_s)
-                self.lbl_spatial.configure(text=f"Stereo Width: {(cur_s/100.0):.2f}x")
+                self.lbl_spatial.configure(text=f"Stereo width: {(cur_s/100.0):.2f}x")
 
                 self.slider_volume.set(cur_v)
-                self.lbl_volume.configure(text=f"Output Level Trim: +{(cur_v/10.0):.1f} dB")
+                self.lbl_volume.configure(text=f"Output level trim: +{(cur_v/10.0):.1f} dB")
 
             if self._anim_step < steps:
                 self._anim_timer = self.after(interval, step_frame)
@@ -528,13 +511,13 @@ class AudioTab(ctk.CTkFrame):
         """Instant non-animated slider snapshot update."""
         self.cancel_slider_animation()
         self.slider_bass.set(profile["bass"])
-        self.lbl_bass.configure(text=f"Bass EQ: {profile['bass']}%")
+        self.lbl_bass.configure(text=f"Bass boost: {profile['bass']}%")
 
         self.slider_clarity.set(profile["clarity"])
-        self.lbl_clarity.configure(text=f"Vocal Clarity: {profile['clarity']}%")
+        self.lbl_clarity.configure(text=f"Vocal clarity: {profile['clarity']}%")
 
         self.slider_spatial.set(profile["spatial"])
-        self.lbl_spatial.configure(text=f"Stereo Width: {(profile['spatial']/100.0):.2f}x")
+        self.lbl_spatial.configure(text=f"Stereo width: {(profile['spatial']/100.0):.2f}x")
 
         self.slider_volume.set(profile["volume"] * 10)
-        self.lbl_volume.configure(text=f"Output Level Trim: +{profile['volume']:.1f} dB")
+        self.lbl_volume.configure(text=f"Output level trim: +{profile['volume']:.1f} dB")

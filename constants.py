@@ -71,58 +71,79 @@ def get_windows_system_accent():
             pass
     return "#0078d4", 0x00d47800
 
+def _relative_luminance(hex_color):
+    r = int(hex_color[1:3], 16) / 255.0
+    g = int(hex_color[3:5], 16) / 255.0
+    b = int(hex_color[5:7], 16) / 255.0
+    def _lin(c):
+        return c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4
+    return 0.2126 * _lin(r) + 0.7152 * _lin(g) + 0.0722 * _lin(b)
+
+
 def build_windows_fluent_theme():
     accent_hex, accent_bgr = get_windows_system_accent()
 
-    # Generate Fluent lighting tints from system accent
+    # Generate Fluent lighting tints from the hooked Windows system accent
     try:
         r_f = int(accent_hex[1:3], 16) / 255.0
         g_f = int(accent_hex[3:5], 16) / 255.0
         b_f = int(accent_hex[5:7], 16) / 255.0
         h, l, s = colorsys.rgb_to_hls(r_f, g_f, b_f)
 
-        # High-contrast highlight tint for active text & badges
-        l_light = min(1.0, max(l * 1.35, 0.68))
-        rl, gl, bl = colorsys.hls_to_rgb(h, l_light, min(1.0, s * 1.1))
+        # Readable highlight tint for text/icons on dark surfaces
+        l_light = min(0.82, max(l * 1.35, 0.66))
+        rl, gl, bl = colorsys.hls_to_rgb(h, l_light, min(1.0, s * 1.05))
         accent_light = f"#{int(rl*255):02x}{int(gl*255):02x}{int(bl*255):02x}"
 
-        # Hover state tint
-        l_hover = min(1.0, l * 1.18)
+        # Subtle hover state tint for primary accent buttons
+        l_hover = min(0.85, max(l * 1.14, 0.28))
         rh, gh, bh = colorsys.hls_to_rgb(h, l_hover, s)
         accent_hover = f"#{int(rh*255):02x}{int(gh*255):02x}{int(bh*255):02x}"
+
+        # Contrast-checked fill for segmented tabs/controls that share light text
+        l_fill = min(l, 0.30)
+        r_fill, g_fill, b_fill = colorsys.hls_to_rgb(h, l_fill, s)
+        accent_fill = f"#{int(r_fill*255):02x}{int(g_fill*255):02x}{int(b_fill*255):02x}"
+
+        # Contrast-checked foreground on primary accent fill (>= 4.5:1)
+        accent_fg = "#121214" if _relative_luminance(accent_hex) > 0.34 else "#ededef"
     except Exception:
         accent_light = "#60cdff"
         accent_hover = "#1a86e0"
+        accent_fill = "#005a9e"
+        accent_fg = "#ededef"
 
     return {
-        # Windows 11 Fluent Dark Surfaces (Mica glass compatible)
-        "bg_dark": "#181818",             # Fluent Mica background surface
-        "card_bg": "#212121",             # Fluent Dark Card Layer
-        "card_border": "#2e2e2e",         # 1px Subtle Fluent Border
-        "pill_bg": "#2b2b2b",             # Sub-surface interactive pills
-        "pill_border": "#3a3a3a",         # Pill border
-        
-        # Windows Accent System Integration
-        "accent_bronze": accent_hex,       # Native Windows Accent Color
-        "accent_gold": accent_light,       # Native Windows Light Accent Tint
-        "accent_green": "#4ade80",         # Success green
-        
-        # Windows 11 Fluent Typography Hierarchy
-        "text_main": "#ffffff",           # Primary Text (100% white)
-        "text_dim": "#c7c7c7",            # Secondary Text
-        "text_subtle": "#8a8a8a",         # Tertiary Text
-        
-        # Fluent Interactive Controls
+        # Matte graphite neutral ramp (hardware rack surfaces + quiet hairlines)
+        "bg_dark": "#141416",             # Window backdrop
+        "card_bg": "#1b1b1e",             # Raised card surface
+        "card_border": "#2a2a2f",         # Quiet 1px hairline
+        "pill_bg": "#232327",             # Inset / control surface
+        "pill_border": "#323238",         # Subtle control hairline
+
+        # Live Windows DWM Accent Integration
+        "accent_bronze": accent_hex,       # Hooked Windows Accent Color
+        "accent_gold": accent_light,       # Readable Accent Tint on dark surfaces
+        "accent_fill": accent_fill,        # Contrast-safe accent fill for white text
+        "accent_fg": accent_fg,            # Contrast-safe text on accent fills
+        "accent_green": "#4cc38a",         # Restrained positive status green
+
+        # Three neutral text roles
+        "text_main": "#ededef",           # Primary text
+        "text_dim": "#a1a1a8",            # Secondary text
+        "text_subtle": "#787880",         # Muted text & metadata
+
+        # Interactive controls
         "btn_primary": accent_hex,
         "btn_primary_hover": accent_hover,
-        "btn_secondary": "#2b2b2b",
-        "btn_secondary_hover": "#363636",
-        
-        # Audio Visuals
-        "meter_track": "#262626",
-        "clip_red": "#ef4444",
-        
-        # Win32 DWM Metadata
+        "btn_secondary": "#232327",
+        "btn_secondary_hover": "#2c2c31",
+
+        # Audio visuals & status
+        "meter_track": "#26262b",
+        "clip_red": "#e5484d",
+
+        # Win32 DWM metadata
         "accent_bgr": accent_bgr,
     }
 
