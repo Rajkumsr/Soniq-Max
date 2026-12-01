@@ -297,64 +297,137 @@ def get_default_render_guid():
         logger.debug("Could not get render GUID from registry", exc_info=True)
     return None
 
-def is_device_default_effects_active(guid=None):
+EQUALIZER_APO_CLSIDS = frozenset({
+    "{eacd2258-fcac-4ff4-b36d-419e924a6d79}",  # Equalizer APO Pre-Mix (SFX)
+    "{ec1cc9ce-faed-4822-828a-82a81a6f018f}",  # Equalizer APO Post-Mix (EFX)
+})
+
+MICROSOFT_INBOX_APO_CLSIDS = frozenset({
+    "{00000000-0000-0000-0000-000000000000}",
+    "{13ab3ebd-137e-4903-9d89-60be8277fd17}",  # WM GFX APO (WMALFXGFXDSP.dll)
+    "{5860e1c5-f95c-4a7a-8ec8-8aef24f379a1}",  # Microsoft SysFxUI CplPage
+    "{c18e2f7e-933d-4965-b7d1-1eef228d2af3}",  # Microsoft Audio Home Theater composite FX
+})
+
+DISABLE_SYSFX_KEY = "{1da5d803-d492-4edd-8c23-e0c0ffee7f0e},5"
+FX_LABEL_KEY = "{b725f130-47ef-101a-a5f1-02608c9eebac},10"
+REALTEK_OMNISOUND_KEY = "{0547889b-ef4e-4801-86ac-80ef1d19d680},2"
+
+
+def _extract_clsids(value):
+    if isinstance(value, (list, tuple)):
+        items = value
+    else:
+        items = [value]
+    found = []
+    for item in items:
+        for match in re.findall(
+            r"\{[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\}",
+            str(item),
+        ):
+            found.append(match.lower())
+    return found
+
+
+def _analyze_fx_properties(fx_values, prop_disable_val=None):
     """
-    Reads the active playback device's FxProperties in the Windows Registry:
-    HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\MMDevices\\Audio\\Render\\{guid}\\FxProperties
-    Checks PKEY_AudioEndpoint_Disable_SysFx ({1da5d803-d492-4edd-8c23-e0c0ffee7f0e},5).
-    
-    Returns:
-        bool: True if Windows 'Device Default Effects' (e.g. Realtek Audio Enhancements) are enabled.
-              False if disabled by user in Windows Sound Settings (or not supported).
+    Analyze FxProperties / Properties entries for an audio render endpoint.
+    Distinguishes real OEM APO suites (e.g. Realtek RltkAPOU64.dll) from
+    Microsoft's generic inbox Audio Home Theater container (WMALFXGFXDSP.dll).
     """
+    lowered = {k.lower(): v for k, v in (fx_values or {}).items()}
+    disable_val = lowered.get(DISABLE_SYSFX_KEY, prop_disable_val)
+
+    effect_label = str(lowered.get(FX_LABEL_KEY, "") or "").strip()
+    fx_clsids = []
+    for key, val in lowered.items():
+        if key.startswith("{d04e05a6-594b-4fb6-a80d-01af5eed7d1d},") or key.startswith(
+            "{d3993a3f-99c2-4402-b5ec-a92a0367664b},"
+        ):
+            fx_clsids.extend(_extract_clsids(val))
+
+    equalizer_apo_hooked = any(c in EQUALIZER_APO_CLSIDS for c in fx_clsids)
+    oem_clsids = sorted({
+        c for c in fx_clsids
+        if c not in EQUALIZER_APO_CLSIDS and c not in MICROSOFT_INBOX_APO_CLSIDS
+    })
+
+    is_ms_generic = (
+        effect_label.casefold() == "microsoft audio home theater effects"
+        and not oem_clsids
+    )
+
+    if disable_val == 1:
+        device_effects_active = False
+    elif oem_clsids:
+        device_effects_active = True
+    elif effect_label and not is_ms_generic:
+        device_effects_active = True
+    elif is_ms_generic:
+        device_effects_active = False
+    elif disable_val == 0:
+        device_effects_active = True
+    else:
+        device_effects_active = True
+
+    omnisound_raw = lowered.get(REALTEK_OMNISOUND_KEY)
+    omnisound_active = bool(device_effects_active and omnisound_raw == 1)
+
+    return {
+        "device_effects_active": device_effects_active,
+        "effect_label": effect_label,
+        "omnisound_active": omnisound_active,
+        "equalizer_apo_hooked": equalizer_apo_hooked,
+        "oem_clsids": oem_clsids,
+    }
+
+
+def get_endpoint_oem_info(guid=None):
+    """Inspect active playback endpoint FxProperties for OEM APOs and Realtek OmniSound."""
     if not guid:
         guid = get_default_render_guid()
     if not guid:
-        return True
+        return _analyze_fx_properties({})
 
-    guid_str = guid.lower()
-    base_render = r"SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\Render"
-    dev_path = rf"{base_render}\{guid_str}"
-    
-    disable_sysfx_key = "{1da5d803-d492-4edd-8c23-e0c0ffee7f0e},5"
-    
-    # 1. Check FxProperties subkey and Properties subkey for explicit disable flag
-    for subkey_name in ("FxProperties", "Properties"):
-        try:
-            full_path = rf"{dev_path}\{subkey_name}"
-            with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, full_path) as k:
-                try:
-                    val, _ = winreg.QueryValueEx(k, disable_sysfx_key)
-                    # When Disable_SysFx == 1, user explicitly disabled audio enhancements in Settings
-                    if val == 1:
-                        return False
-                    elif val == 0:
-                        return True
-                except FileNotFoundError:
-                    pass
-        except OSError:
-            pass
+    dev_path = rf"SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\Render\{guid.lower()}"
+    fx_values = {}
+    prop_disable_val = None
 
-    # 2. Check if OEM / Realtek / Microsoft system effects CLSIDs are present in FxProperties
     try:
-        fx_path = rf"{dev_path}\FxProperties"
-        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, fx_path) as k:
-            num_vals = winreg.QueryInfoKey(k)[1]
-            has_fx_clsid = False
-            for i in range(num_vals):
-                val_name, val_data, _ = winreg.EnumValue(k, i)
-                val_name_lower = val_name.lower()
-                # Check for standard System Effects CLSIDs (PKEY_FX_StreamEffectClsid, etc.)
-                if "d04e05a6" in val_name_lower or "b725f130" in val_name_lower or "system effect" in str(val_data).lower():
-                    has_fx_clsid = True
-                    break
-            if has_fx_clsid:
-                return True
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, rf"{dev_path}\Properties") as pk:
+            try:
+                prop_disable_val, _ = winreg.QueryValueEx(pk, DISABLE_SYSFX_KEY)
+            except OSError:
+                pass
     except OSError:
         pass
 
-    # Default to True on modern Windows unless explicitly turned Off
-    return True
+    try:
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, rf"{dev_path}\FxProperties") as fk:
+            num_vals = winreg.QueryInfoKey(fk)[1]
+            for i in range(num_vals):
+                val_name, val_data, _ = winreg.EnumValue(fk, i)
+                fx_values[val_name] = val_data
+    except OSError:
+        pass
+
+    return _analyze_fx_properties(fx_values, prop_disable_val=prop_disable_val)
+
+
+def is_device_default_effects_active(guid=None):
+    """
+    Returns True if OEM / Windows Device Default Effects are actively processing
+    (excluding Microsoft's generic inbox Home Theater container on USB headsets).
+    """
+    return get_endpoint_oem_info(guid)["device_effects_active"]
+
+
+def is_realtek_omnisound_active(guid=None):
+    """
+    Returns True when Realtek OmniSound / VoiceBack EXP ({0547889B-...},2 == 1)
+    is actively enabled alongside Windows Device Default Effects.
+    """
+    return get_endpoint_oem_info(guid)["omnisound_active"]
 
 def classify_audio_stream_dynamically(pid, hwnd, proc_name):
     """

@@ -349,6 +349,65 @@ class ApoConfigTests(unittest.TestCase):
         res = is_device_default_effects_active()
         self.assertIsInstance(res, bool)
 
+    def test_fx_properties_distinguishes_usb_home_theater_from_realtek_omnisound(self):
+        from windows_audio import _analyze_fx_properties
+
+        # Generic USB-C headphones (Microsoft Audio Home Theater Effects + Equalizer APO only)
+        usb_fx = {
+            "{b725f130-47ef-101a-a5f1-02608c9eebac},10": "Microsoft Audio Home Theater Effects",
+            "{d04e05a6-594b-4fb6-a80d-01af5eed7d1d},5": "{EACD2258-FCAC-4FF4-B36D-419E924A6D79}",
+            "{d04e05a6-594b-4fb6-a80d-01af5eed7d1d},6": "{13AB3EBD-137E-4903-9D89-60BE8277FD17}",
+            "{d04e05a6-594b-4fb6-a80d-01af5eed7d1d},7": "{EC1CC9CE-FAED-4822-828A-82A81A6F018F}",
+            "{d3993a3f-99c2-4402-b5ec-a92a0367664b},5": ["{C18E2F7E-933D-4965-B7D1-1EEF228D2AF3}"],
+        }
+        usb_info = _analyze_fx_properties(usb_fx)
+        self.assertFalse(usb_info["device_effects_active"])
+        self.assertFalse(usb_info["omnisound_active"])
+        self.assertTrue(usb_info["equalizer_apo_hooked"])
+
+        # Realtek Speakers with OmniSound / Voice EXP ON
+        rtk_on_fx = {
+            "{b725f130-47ef-101a-a5f1-02608c9eebac},10": "Realtek System Effect",
+            "{d04e05a6-594b-4fb6-a80d-01af5eed7d1d},5": "{EACD2258-FCAC-4FF4-B36D-419E924A6D79}",
+            "{d04e05a6-594b-4fb6-a80d-01af5eed7d1d},13": ["{DA2C9ECE-7418-4906-B4FA-0A00B3EB88AA}"],
+            "{0547889B-EF4E-4801-86AC-80EF1D19D680},2": 1,
+        }
+        rtk_on = _analyze_fx_properties(rtk_on_fx)
+        self.assertTrue(rtk_on["device_effects_active"])
+        self.assertTrue(rtk_on["omnisound_active"])
+        self.assertTrue(rtk_on["equalizer_apo_hooked"])
+
+        # Realtek Speakers with OmniSound / Voice EXP OFF
+        rtk_off_fx = dict(rtk_on_fx)
+        rtk_off_fx["{0547889B-EF4E-4801-86AC-80EF1D19D680},2"] = 0
+        rtk_off = _analyze_fx_properties(rtk_off_fx)
+        self.assertTrue(rtk_off["device_effects_active"])
+        self.assertFalse(rtk_off["omnisound_active"])
+
+        # Explicitly disabled in Windows Sound Settings
+        rtk_disabled = _analyze_fx_properties(
+            rtk_on_fx,
+            prop_disable_val=1,
+        )
+        self.assertFalse(rtk_disabled["device_effects_active"])
+        self.assertFalse(rtk_disabled["omnisound_active"])
+
+    def test_vst_yielded_clarity_and_spatial_emit_zero_enables(self):
+        cfg = generate_apo_config(
+            "Yielded OmniSound",
+            [1.0, 2.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0],
+            bass_boost=0.80,
+            clarity=0.0,
+            spatial_width=1.0,
+            volume_boost_db=3.5,
+            vst_plugins=["VSTPlugins\\SoniqVSTPlugin.dll"],
+            device_effects_active=True,
+        )
+        self.assertIn("BassEnable 1.0", cfg)
+        self.assertIn("ClarityEnable 0.0", cfg)
+        self.assertIn("SpatialEnable 0.0", cfg)
+        self.assertIn("EQEnable 1.0", cfg)
+
 
 if __name__ == "__main__":
     unittest.main()

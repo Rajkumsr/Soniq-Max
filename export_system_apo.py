@@ -223,6 +223,9 @@ def generate_apo_config(
         norm_master = 1.0
         speaker_hpf_val = 0.0 if is_headphone else 1.0
         dev_fx_val = 1.0 if device_effects_active else 0.0
+        bass_enable_val = 1.0 if norm_bass > 0.005 else 0.0
+        clarity_enable_val = 1.0 if norm_clarity > 0.005 else 0.0
+        spatial_enable_val = 1.0 if norm_spatial > 0.005 else 0.0
 
         eq_tokens = " ".join([
             f"EQ{token} {gain:+.1f}"
@@ -233,7 +236,8 @@ def generate_apo_config(
             lines.append(
                 f'VSTPlugin: Library "{plugin}" Bass {norm_bass:.4f} Clarity {norm_clarity:.4f} '
                 f'Spatial {norm_spatial:.4f} Limiter {norm_limiter:.1f} MasterGain {norm_master:.4f} '
-                f'Preamp {preamp:+.1f} EQEnable 1.0 BassEnable 1.0 ClarityEnable 1.0 SpatialEnable 1.0 '
+                f'Preamp {preamp:+.1f} EQEnable 1.0 BassEnable {bass_enable_val:.1f} '
+                f'ClarityEnable {clarity_enable_val:.1f} SpatialEnable {spatial_enable_val:.1f} '
                 f'{eq_tokens} SpeakerHPF {speaker_hpf_val:.1f} DeviceEffectsActive {dev_fx_val:.1f}'
             )
     else:

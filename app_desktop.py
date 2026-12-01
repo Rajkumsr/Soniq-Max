@@ -39,7 +39,8 @@ from windows_audio import (
     get_active_windows_output_device, classify_audio_stream_dynamically,
     get_dynamic_windows_audio_sources,
     WindowsEndpointWatcher, get_process_name_by_pid,
-    get_hwnd_for_process_family, is_device_default_effects_active
+    get_hwnd_for_process_family, is_device_default_effects_active,
+    get_endpoint_oem_info, is_realtek_omnisound_active,
 )
 from hotkey_manager import GlobalHotkeyManager
 from system_tray import SystemTrayService
@@ -175,6 +176,9 @@ class SoniqDesktopApp(ctk.CTk):
         self.is_headphone = False
         self.force_full_range = False
         self.device_effects_active = True
+        self.auto_yield_oem_effects = True
+        self.oem_omnisound_active = False
+        self.oem_info = {}
 
         # Initialize Background Services
         self.hotkey_service = GlobalHotkeyManager(self.on_hotkey_triggered)
@@ -258,6 +262,7 @@ class SoniqDesktopApp(ctk.CTk):
                 ("auto_app_enabled", True),
                 ("use_vst", True),
                 ("force_full_range", False),
+                ("auto_yield_oem_effects", True),
             ):
                 value = data.get(key, default)
                 if type(value) is bool:
@@ -310,6 +315,7 @@ class SoniqDesktopApp(ctk.CTk):
             "night_mode": self.night_mode,
             "auto_app_enabled": self.auto_app_enabled,
             "force_full_range": getattr(self, "force_full_range", False),
+            "auto_yield_oem_effects": getattr(self, "auto_yield_oem_effects", True),
             "engine_mode": getattr(self, "engine_mode", "apo"),
             "sense_profile_assignments": self.sense_profile_assignments,
         }
@@ -391,6 +397,14 @@ class SoniqDesktopApp(ctk.CTk):
             return text
         return text[: max_len - 1].rstrip() + "…"
 
+    def is_omnisound_yield_active(self):
+        return bool(
+            getattr(self, "auto_yield_oem_effects", True)
+            and getattr(self, "oem_omnisound_active", False)
+            and not self.is_headphone
+            and getattr(self, "engine_mode", "apo") == "apo"
+        )
+
     def _signature_status_text(self):
         if not self.is_enhanced:
             engine = "Bypassed"
@@ -401,6 +415,8 @@ class SoniqDesktopApp(ctk.CTk):
         else:
             engine = "APO filters"
         sense = "Soniq Sense auto" if self.auto_app_enabled else "Manual preset"
+        if self.is_omnisound_yield_active():
+            return f"{engine} · OmniSound yield · {sense}"
         return f"{engine} · {sense}"
 
     def build_ui(self):
@@ -899,12 +915,15 @@ class SoniqDesktopApp(ctk.CTk):
         else:
             p = profile
 
+        yield_active = self.is_omnisound_yield_active()
         enabled_effects = {
             "bass": bool(self.tab_audio.switch_card_bass.get()) if hasattr(self, "tab_audio") else True,
-            "clarity": bool(self.tab_audio.switch_card_clarity.get()) if hasattr(self, "tab_audio") else True,
-            "spatial": bool(self.tab_audio.switch_card_spatial.get()) if hasattr(self, "tab_audio") else True,
+            "clarity": (not yield_active) and (bool(self.tab_audio.switch_card_clarity.get()) if hasattr(self, "tab_audio") else True),
+            "spatial": (not yield_active) and (bool(self.tab_audio.switch_card_spatial.get()) if hasattr(self, "tab_audio") else True),
             "volume": bool(self.tab_audio.switch_card_volume.get()) if hasattr(self, "tab_audio") else True,
         }
+        if hasattr(self, "tab_audio") and self.tab_audio:
+            self.tab_audio.set_oem_yield_state(yield_active)
         if profile is not None:
             profile_values = profile_filter_values(profile, enabled_effects)
         else:
@@ -1067,6 +1086,39 @@ class SoniqDesktopApp(ctk.CTk):
                 icon="●",
             )
 
+    def toggle_auto_yield_oem(self):
+        if hasattr(self, "tab_settings") and self.tab_settings and hasattr(self.tab_settings, "switch_auto_yield_oem"):
+            self.auto_yield_oem_effects = bool(self.tab_settings.switch_auto_yield_oem.get())
+        else:
+            self.auto_yield_oem_effects = not getattr(self, "auto_yield_oem_effects", True)
+        self.save_persisted_profile()
+        self.apply_to_system_audio()
+        if hasattr(self, "tab_settings") and self.tab_settings:
+            self.tab_settings.update_diagnostics(self.oem_info)
+        if self.is_omnisound_yield_active():
+            self.show_toast("OEM yield enabled", "Stereo width & Dialogue clarity paused while OmniSound is on", icon="●")
+        else:
+            self.show_toast("OEM yield updated", "SONIQ MAX controls updated", icon="●")
+
+    def _on_omnisound_state_changed(self, active):
+        active = bool(active)
+        if active == self.oem_omnisound_active:
+            return
+        self.oem_omnisound_active = active
+        try:
+            self.oem_info = get_endpoint_oem_info()
+            self.device_effects_active = self.oem_info["device_effects_active"]
+        except Exception:
+            pass
+        if hasattr(self, "tab_settings") and self.tab_settings:
+            self.tab_settings.update_diagnostics(self.oem_info)
+        self.apply_to_system_audio()
+        if self.auto_yield_oem_effects and not self.is_headphone and getattr(self, "engine_mode", "apo") == "apo":
+            if active:
+                self.show_toast("Realtek OmniSound on", "Stereo width & Dialogue clarity yielded to OEM DSP", icon="●")
+            else:
+                self.show_toast("Realtek OmniSound off", "Stereo width & Dialogue clarity restored", icon="ok")
+
     def is_device_default_effects_active(self):
         try:
             return is_device_default_effects_active()
@@ -1080,7 +1132,14 @@ class SoniqDesktopApp(ctk.CTk):
     def update_endpoint_pill(self, dev_name, is_hp):
         self.current_device_name = dev_name
         self.is_headphone = is_hp
-        is_dev_fx = self.is_device_default_effects_active()
+        try:
+            self.oem_info = get_endpoint_oem_info()
+            is_dev_fx = self.oem_info["device_effects_active"]
+            self.oem_omnisound_active = self.oem_info["omnisound_active"]
+        except Exception:
+            self.oem_info = {}
+            is_dev_fx = self.is_device_default_effects_active()
+            self.oem_omnisound_active = False
         self.device_effects_active = is_dev_fx
         hpf_fallback = self._is_hpf_fallback_active()
 
@@ -1120,6 +1179,8 @@ class SoniqDesktopApp(ctk.CTk):
                     is_dev_fx,
                     self.engine_mode,
                 )
+            if hasattr(self, "tab_settings") and self.tab_settings:
+                self.tab_settings.update_diagnostics(self.oem_info)
             if hasattr(self, "lbl_status"):
                 self.lbl_status.configure(text=f"Endpoint: {dev_name} · {mode_desc} · {fx_mode_text}", text_color=THEME["text_dim"])
 
@@ -1261,10 +1322,23 @@ class SoniqDesktopApp(ctk.CTk):
         cached_active_src = None
         cached_active_sources = []
         bg_check_counter = 0
+        last_oem_check = 0.0
 
         while self.running:
             is_vis = getattr(self, "is_window_visible", True)
             try:
+                now_mono = time.monotonic()
+                if (
+                    now_mono - last_oem_check >= 2.0
+                    and not self.is_headphone
+                    and getattr(self, "auto_yield_oem_effects", True)
+                    and getattr(self, "engine_mode", "apo") == "apo"
+                ):
+                    last_oem_check = now_mono
+                    current_omni = is_realtek_omnisound_active()
+                    if current_omni != getattr(self, "oem_omnisound_active", False):
+                        self.after(0, lambda active=current_omni: self._on_omnisound_state_changed(active))
+
                 if not self.auto_app_enabled:
                     self._set_sense_content_analysis(False)
                     time.sleep(1.0)

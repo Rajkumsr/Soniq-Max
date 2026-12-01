@@ -234,6 +234,26 @@ class SettingsTab(ctk.CTkFrame):
         )
         self.btn_compile_vst_apo.pack(side="left")
 
+        yield_apo_row = ctk.CTkFrame(self.box_apo, fg_color="transparent")
+        yield_apo_row.pack(fill="x", padx=12, pady=(0, 8))
+
+        self.switch_auto_yield_oem = ctk.CTkSwitch(
+            yield_apo_row,
+            text="Yield Stereo width and Dialogue clarity when Realtek OmniSound is on",
+            font=ctk.CTkFont(family="Segoe UI", size=11),
+            text_color=THEME["text_main"],
+            progress_color=THEME["accent_bronze"],
+            command=self.controller.toggle_auto_yield_oem,
+        )
+        if getattr(self.controller, "auto_yield_oem_effects", True):
+            self.switch_auto_yield_oem.select()
+        self.switch_auto_yield_oem.pack(side="left")
+        FluentTooltip(
+            self.switch_auto_yield_oem,
+            title="Auto-yield to Realtek OmniSound",
+            text="Temporarily pauses SONIQ MAX Stereo width and Dialogue clarity while Realtek OmniSound / Voice EXP is active; Bass boost and 10-band EQ remain on",
+        )
+
         apo_btn_row = ctk.CTkFrame(self.box_apo, fg_color="transparent")
         apo_btn_row.pack(fill="x", padx=12, pady=(0, 12))
 
@@ -377,6 +397,7 @@ class SettingsTab(ctk.CTkFrame):
             justify="left",
         )
         self.lbl_adv.pack(anchor="w", padx=12, pady=12)
+        self.update_diagnostics(getattr(self.controller, "oem_info", None))
 
         # Card 4: Windows Startup Configuration
         self.c_boot = ctk.CTkFrame(
@@ -509,6 +530,31 @@ class SettingsTab(ctk.CTkFrame):
                     sw.select()
                 else:
                     sw.deselect()
+
+    def update_diagnostics(self, oem_info=None):
+        """Updates diagnostics text with live endpoint APO hook and OmniSound status."""
+        if not hasattr(self, "lbl_adv"):
+            return
+        info = oem_info or {}
+        fx_label = info.get("effect_label") or "None detected"
+        eq_hook = "Hooked in FxProperties" if info.get("equalizer_apo_hooked") else "Not hooked in FxProperties"
+        if info.get("omnisound_active"):
+            omni_status = "ON (Stereo width & Dialogue yielded)" if getattr(self.controller, "auto_yield_oem_effects", True) else "ON (manual override)"
+        elif info.get("device_effects_active"):
+            omni_status = "OFF"
+        else:
+            omni_status = "Not active on current device"
+
+        adv_details = (
+            f"• APO primary file: {APO_DEFAULT_PATH}\n"
+            f"• Equalizer APO hook: {eq_hook}\n"
+            f"• Endpoint driver FX: {fx_label}\n"
+            f"• Realtek OmniSound / Voice EXP: {omni_status}\n"
+            "• VST binary: vst/bin/SoniqMaxDSP.dll (x64 C++17)\n"
+            "• Processing rate: WASAPI 48 kHz stereo\n"
+            "• DWM accent hook: HKCU\\Software\\Microsoft\\Windows\\DWM\\AccentColor"
+        )
+        self.lbl_adv.configure(text=adv_details)
 
     def animate_staggered_entrance(self):
         """No-op to keep tab transitions steady without layout reflow flicker."""

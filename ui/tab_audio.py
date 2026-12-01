@@ -12,6 +12,8 @@ class AudioTab(ctk.CTkFrame):
         self.profile_bar = None
         self._anim_timer = None
         self._anim_step = 0
+        self._vst_active = True
+        self._oem_yield_active = False
 
         self.pack(fill="both", expand=True)
         self.build_content()
@@ -306,34 +308,82 @@ class AudioTab(ctk.CTkFrame):
 
     def update_engine_descriptions(self, vst_active):
         """Synchronize card subtitles with whether the native VST engine or APO fallback is active."""
+        self._vst_active = bool(vst_active)
         if not hasattr(self, "c1_desc"):
             return
         if vst_active:
             self.c1_desc.configure(text="Center-preserving Mid/Side stereo widener")
-            self.c1_badge.configure(text="Mid/Side width · HRTF binaural on headphones")
+            self.c1_badge.configure(text="Mid/Side width · HRTF binaural on headphones", text_color=THEME["text_subtle"])
             self.c2_desc.configure(text="Sub-bass harmonic synthesis and low-end punch")
             self.c2_badge.configure(text="130 Hz harmonic exciter · 28 Hz subsonic guard")
             self.c3_desc.configure(text="Vocal formant presence and 300 Hz mud reduction")
-            self.c3_badge.configure(text="2.9 kHz formant · 300 Hz notch · 7.5 kHz de-esser")
+            self.c3_badge.configure(text="2.9 kHz formant · 300 Hz notch · 7.5 kHz de-esser", text_color=THEME["text_subtle"])
             self.c4_desc.configure(text="Output trim with lookahead peak limiting")
             self.c4_badge.configure(text="4 ms lookahead limiter · -0.2 dBFS ceiling")
         else:
             self.c1_desc.configure(text="Left/right channel mix; results vary by device")
-            self.c1_badge.configure(text="Stereo channel mix · no Haas delay")
+            self.c1_badge.configure(text="Stereo channel mix · no Haas delay", text_color=THEME["text_subtle"])
             self.c2_desc.configure(text="Upper-bass EQ; low-end depends on speakers")
             self.c2_badge.configure(text="Static EQ filters · no harmonic synthesis")
             self.c3_desc.configure(text="Fixed presence EQ; does not isolate dialogue")
-            self.c3_badge.configure(text="2.8 kHz presence peak · 7.0 kHz high shelf")
+            self.c3_badge.configure(text="2.8 kHz presence peak · 7.0 kHz high shelf", text_color=THEME["text_subtle"])
             self.c4_desc.configure(text="Output trim with estimated EQ headroom")
             self.c4_badge.configure(text="Static preamp trim · no limiter")
+        if self._oem_yield_active:
+            self._apply_yield_card_visuals(True)
+
+    def _apply_yield_card_visuals(self, yielded):
+        if not hasattr(self, "c1_badge"):
+            return
+        if yielded:
+            self.c1_badge.configure(
+                text="Yielded · Realtek OmniSound / Voice EXP active",
+                text_color=THEME["accent_gold"],
+            )
+            self.c3_badge.configure(
+                text="Yielded · Realtek OmniSound / Voice EXP active",
+                text_color=THEME["accent_gold"],
+            )
+            self.lbl_spatial.configure(text_color=THEME["text_subtle"])
+            self.lbl_clarity.configure(text_color=THEME["text_subtle"])
+            self.switch_card_spatial.configure(text="Yielded", text_color=THEME["accent_gold"])
+            self.switch_card_clarity.configure(text="Yielded", text_color=THEME["accent_gold"])
+        else:
+            self.lbl_spatial.configure(text_color=THEME["text_main"])
+            self.lbl_clarity.configure(text_color=THEME["text_main"])
+            sp_on = bool(self.switch_card_spatial.get())
+            cl_on = bool(self.switch_card_clarity.get())
+            self.switch_card_spatial.configure(
+                text="On" if sp_on else "Off",
+                text_color=THEME["text_dim"] if sp_on else THEME["text_subtle"],
+            )
+            self.switch_card_clarity.configure(
+                text="On" if cl_on else "Off",
+                text_color=THEME["text_dim"] if cl_on else THEME["text_subtle"],
+            )
+
+    def set_oem_yield_state(self, yielded):
+        """Show or clear temporary OEM-yield state on Stereo width and Dialogue clarity cards."""
+        yielded = bool(yielded)
+        if yielded == self._oem_yield_active:
+            return
+        self._oem_yield_active = yielded
+        if yielded:
+            self._apply_yield_card_visuals(True)
+        else:
+            self.update_engine_descriptions(self._vst_active)
+            self._apply_yield_card_visuals(False)
 
     def on_effect_card_toggled(self, card_name, switch_widget, card_frame):
         """Updates switch state label and notifies controller."""
         is_on = bool(switch_widget.get())
-        switch_widget.configure(
-            text="On" if is_on else "Off",
-            text_color=THEME["text_dim"] if is_on else THEME["text_subtle"],
-        )
+        if self._oem_yield_active and card_name in ("spatial", "clarity"):
+            switch_widget.configure(text="Yielded", text_color=THEME["accent_gold"])
+        else:
+            switch_widget.configure(
+                text="On" if is_on else "Off",
+                text_color=THEME["text_dim"] if is_on else THEME["text_subtle"],
+            )
         card_frame.configure(border_color=THEME["card_border"])
         self.controller.on_card_switch_toggled(card_name)
 
