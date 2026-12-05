@@ -26,7 +26,13 @@ datas += tmp_ret[0]; binaries += tmp_ret[1]; hiddenimports += tmp_ret[2]
 tmp_ret = collect_all('sounddevice')
 datas += tmp_ret[0]; binaries += tmp_ret[1]; hiddenimports += tmp_ret[2]
 tmp_ret = collect_all('numpy')
-datas += tmp_ret[0]; binaries += tmp_ret[1]; hiddenimports += tmp_ret[2]
+datas += [d for d in tmp_ret[0] if '\\tests\\' not in d[0] and '/tests/' not in d[0]]
+binaries += tmp_ret[1]
+hiddenimports += [
+    m for m in tmp_ret[2]
+    if not m.startswith(('numpy.testing', 'numpy.tests', 'numpy.f2py', 'numpy.distutils'))
+    and '.tests' not in m
+]
 hiddenimports += ['audio_bridge']
 
 
@@ -42,7 +48,8 @@ a = Analysis(
         'torch', 'transformers', 'pandas', 'matplotlib', 'IPython', 'jupyter',
         'pyarrow', 'datasets', 'safetensors',
         'scipy', 'soundfile',
-        'test', 'unittest'
+        'numpy.testing', 'numpy.tests', 'numpy.f2py', 'numpy.distutils',
+        'pytest', 'test', 'unittest'
     ],
     noarchive=False,
     optimize=1,

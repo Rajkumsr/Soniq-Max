@@ -511,6 +511,45 @@ void testDeviceEffectsOptimizationAndAutoFallback() {
     TEST_ASSERT(maxPeakEffectsOff <= 0.9775f, "Auto-fallback engages lookahead limiter strictly below ceiling when Device Effects = OFF");
 }
 
+void testProcessInterleavedChunkedMatchesPlanar() {
+    printHeader("Test 13: Zero-Allocation Interleaved Processing (>512 frames)");
+    SoniqMaxEffect planar;
+    SoniqMaxEffect interleaved;
+    planar.sampleRate = 48000.0f;
+    interleaved.sampleRate = 48000.0f;
+    planar.params[kParamBass] = 0.65f;
+    interleaved.params[kParamBass] = 0.65f;
+    planar.params[kParamClarity] = 0.55f;
+    interleaved.params[kParamClarity] = 0.55f;
+    planar.params[kParamSpatial] = 0.45f;
+    interleaved.params[kParamSpatial] = 0.45f;
+    planar.recalculateSampleRateDependent();
+    interleaved.recalculateSampleRateDependent();
+    planar.updateFilters();
+    interleaved.updateFilters();
+
+    const int N = 1280; // Spans multiple 512-frame scratch chunks
+    std::vector<float> l(N), r(N), inter(N * 2);
+    for (int i = 0; i < N; ++i) {
+        float lv = 0.35f * std::sin(2.0f * 3.14159265f * 90.0f * i / 48000.0f);
+        float rv = 0.30f * std::sin(2.0f * 3.14159265f * 1100.0f * i / 48000.0f);
+        l[i] = lv;
+        r[i] = rv;
+        inter[i * 2] = lv;
+        inter[i * 2 + 1] = rv;
+    }
+
+    processBuffer(planar, l, r, N);
+    Soniq_EffectProcessInterleaved(&interleaved.effect, inter.data(), N);
+
+    float maxDiff = 0.0f;
+    for (int i = 0; i < N; ++i) {
+        maxDiff = std::max(maxDiff, std::abs(l[i] - inter[i * 2]));
+        maxDiff = std::max(maxDiff, std::abs(r[i] - inter[i * 2 + 1]));
+    }
+    TEST_ASSERT(maxDiff < 1.0e-6f, "Chunked zero-allocation processInterleaved matches planar process");
+}
+
 int main() {
     std::cout << "\n======================================================\n";
     std::cout << "  SONIQ MAX PRO — NATIVE C++ DSP VERIFICATION TARGET  \n";
@@ -528,6 +567,7 @@ int main() {
     testBlockSizeMatrix();
     testNaNAndInvalidFloatResilience();
     testDeviceEffectsOptimizationAndAutoFallback();
+    testProcessInterleavedChunkedMatchesPlanar();
 
     std::cout << "\n======================================================\n";
     std::cout << "  NATIVE TEST SUMMARY: " << g_passedTests << " / " << g_totalTests << " PASSED\n";

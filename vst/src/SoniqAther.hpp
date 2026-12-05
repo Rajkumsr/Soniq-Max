@@ -257,6 +257,11 @@ public:
     float limiterReleaseCoef;
     float limiterGainSmoothCoef;
 
+    // Preallocated scratch buffers for zero-allocation interleaved processing
+    static const int SCRATCH_CHUNK_FRAMES = 512;
+    float scratchL[SCRATCH_CHUNK_FRAMES];
+    float scratchR[SCRATCH_CHUNK_FRAMES];
+
     SoniqAther() {
         sampleRate = 48000.0f;
         std::memset(params, 0, sizeof(params));
@@ -317,6 +322,8 @@ public:
         std::memset(lookaheadBufR, 0, sizeof(lookaheadBufR));
         std::memset(hrtfBufferL, 0, sizeof(hrtfBufferL));
         std::memset(hrtfBufferR, 0, sizeof(hrtfBufferR));
+        std::memset(scratchL, 0, sizeof(scratchL));
+        std::memset(scratchR, 0, sizeof(scratchR));
     }
 
     void setSampleRate(float sr) {
@@ -581,23 +588,28 @@ public:
         }
     }
 
-    // Process interleaved stereo buffer (for direct stream, WASAPI, or native sAPO RT callbacks)
+    // Process interleaved stereo buffer (zero heap allocation, real-time safe)
     void processInterleaved(float* inOutBuffer, int sampleFrames) {
-        float* tempL = new float[sampleFrames];
-        float* tempR = new float[sampleFrames];
-        for (int i = 0; i < sampleFrames; ++i) {
-            tempL[i] = inOutBuffer[i * 2];
-            tempR[i] = inOutBuffer[i * 2 + 1];
+        if (!inOutBuffer || sampleFrames <= 0) {
+            return;
         }
-        float* inPtrs[2] = { tempL, tempR };
-        float* outPtrs[2] = { tempL, tempR };
-        process(inPtrs, outPtrs, sampleFrames);
-        for (int i = 0; i < sampleFrames; ++i) {
-            inOutBuffer[i * 2] = tempL[i];
-            inOutBuffer[i * 2 + 1] = tempR[i];
+        int offset = 0;
+        while (offset < sampleFrames) {
+            int chunk = std::min(SCRATCH_CHUNK_FRAMES, sampleFrames - offset);
+            float* base = inOutBuffer + (offset * 2);
+            for (int i = 0; i < chunk; ++i) {
+                scratchL[i] = base[i * 2];
+                scratchR[i] = base[i * 2 + 1];
+            }
+            float* inPtrs[2] = { scratchL, scratchR };
+            float* outPtrs[2] = { scratchL, scratchR };
+            process(inPtrs, outPtrs, chunk);
+            for (int i = 0; i < chunk; ++i) {
+                base[i * 2] = scratchL[i];
+                base[i * 2 + 1] = scratchR[i];
+            }
+            offset += chunk;
         }
-        delete[] tempL;
-        delete[] tempR;
     }
 };
 

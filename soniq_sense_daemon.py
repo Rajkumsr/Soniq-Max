@@ -184,7 +184,7 @@ class WasapiLoopbackCapture:
                 f"Expected a {CAPTURE_BLOCK_FRAMES}-frame stereo block; "
                 f"received shape {shape}."
             )
-        return AudioBuffer(samples.tolist() if hasattr(samples, "tolist") else samples)
+        return AudioBuffer(samples, channels=2)
 
     def default_device_changed(self):
         if self.device_hint or self.speaker is None:
@@ -262,7 +262,7 @@ class SoniqSenseDaemon:
         self.consensus = ConsensusDebouncer(debounce)
         self.current_profile = None
         self._speech_in_music_counter = 0
-        self._audio_buffer = AudioBuffer()
+        self._audio_buffer = AudioBuffer(channels=2)
         self._capture_retry_at = 0.0
         self._capture_retry_delay = 1.0
         self._next_device_check = 0.0
@@ -310,7 +310,7 @@ class SoniqSenseDaemon:
             self.capture.close()
         except Exception:
             logger.exception("Could not close the WASAPI loopback stream")
-        self._audio_buffer = AudioBuffer()
+        self._audio_buffer = AudioBuffer(channels=2)
         self._next_device_check = 0.0
 
     def _suspend_browser_analysis(self):
@@ -392,7 +392,7 @@ class SoniqSenseDaemon:
                 self._capture_retry_delay = 1.0
                 self._next_device_check = now + 1.0
             block = self.capture.read_block()
-            self._audio_buffer.extend(block.tolist() if hasattr(block, "tolist") else block)
+            self._audio_buffer.extend_stereo(block)
 
             if now >= self._next_device_check:
                 self._next_device_check = now + 1.0
@@ -405,9 +405,16 @@ class SoniqSenseDaemon:
             if len(self._audio_buffer) < CAPTURE_ANALYSIS_FRAMES:
                 return None
 
-            analysis_samples = AudioBuffer(self._audio_buffer[:CAPTURE_ANALYSIS_FRAMES])
-            self._audio_buffer = AudioBuffer(self._audio_buffer[ANALYSIS_HOP_FRAMES:])
-            model_samples = downsample_48k_stereo_to_16k_mono(analysis_samples)
+            analysis_view = self._audio_buffer.stereo_memoryview(CAPTURE_ANALYSIS_FRAMES)
+            try:
+                model_samples = downsample_48k_stereo_to_16k_mono(
+                    analysis_view if analysis_view is not None else self._audio_buffer[:CAPTURE_ANALYSIS_FRAMES]
+                )
+            finally:
+                if analysis_view is not None:
+                    analysis_view.release()
+                    analysis_view = None
+            self._audio_buffer.discard_prefix_frames(ANALYSIS_HOP_FRAMES)
             if model_samples.shape[0] != SAMPLE_RATE:
                 raise RuntimeError(
                     f"Expected {SAMPLE_RATE} downsampled frames; received {model_samples.shape[0]}."

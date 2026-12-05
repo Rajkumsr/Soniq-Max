@@ -115,3 +115,29 @@ def test_vst_eq_and_preamp_parameters():
     engine.set_param(PARAM_SPEAKER_HPF, 1.0)
     assert pytest.approx(engine.get_param(PARAM_SPEAKER_HPF), 0.01) == 1.0
     engine.close()
+
+
+def test_audio_callback_zero_numpy_interleaved_buffers():
+    from array import array
+    bridge = AudioBridge()
+    if bridge.vst_engine is None:
+        pytest.skip("SoniqMaxDSP.dll not available")
+
+    frames = 256
+    in_arr = array("f", [0.25 * math.sin(2.0 * math.pi * 100.0 * (i // 2) / 48000.0) for i in range(frames * 2)])
+    out_arr = array("f", [0.0] * (frames * 2))
+    in_mv = memoryview(in_arr).cast("B").cast("f", shape=(frames, 2))
+    out_mv = memoryview(out_arr).cast("B").cast("f", shape=(frames, 2))
+
+    bridge.update_from_profile({"bass": 50.0, "clarity": 40.0, "spatial": 20.0, "volume": 0.0}, master_effects_on=True)
+    bridge._audio_callback(in_mv, out_mv, frames, None, None)
+    assert any(abs(v) > 0.0 for v in out_arr)
+    assert all(math.isfinite(v) for v in out_arr)
+
+    # Bypass path copies input directly without modification
+    out_bypass = array("f", [0.0] * (frames * 2))
+    out_bypass_mv = memoryview(out_bypass).cast("B").cast("f", shape=(frames, 2))
+    bridge.master_effects_on = False
+    bridge._audio_callback(in_mv, out_bypass_mv, frames, None, None)
+    assert list(out_bypass) == list(in_arr)
+    bridge.close()

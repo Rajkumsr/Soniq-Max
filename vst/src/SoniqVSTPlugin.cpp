@@ -277,4 +277,10 @@ extern "C" {
             static_cast<SoniqAudio::SoniqAther*>(handle)->processInterleaved(inOutBuffer, sampleFrames);
         }
     }
+
+    VST_EXPORT void Soniq_EffectProcessInterleaved(AEffect* e, float* inOutBuffer, int sampleFrames) {
+        if (e && e->object) {
+            static_cast<SoniqVSTPlugin*>(e->object)->dsp.processInterleaved(inOutBuffer, sampleFrames);
+        }
+    }
 }

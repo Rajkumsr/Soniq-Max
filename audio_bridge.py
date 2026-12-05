@@ -142,6 +142,12 @@ class VstDirectEngine:
         self.in_ptrs = (ctypes.POINTER(ctypes.c_float) * 2)(self.ptr_in_l, self.ptr_in_r)
         self.out_ptrs = (ctypes.POINTER(ctypes.c_float) * 2)(self.ptr_out_l, self.ptr_out_r)
 
+        InterleavedType = ctypes.c_float * (max_block_size * 2)
+        self.interleaved_buf = InterleavedType()
+        self.ptr_interleaved = ctypes.cast(self.interleaved_buf, ctypes.POINTER(ctypes.c_float))
+        self._interleaved_bytes = memoryview(self.interleaved_buf).cast("B")
+        self._effect_process_interleaved = None
+
         self._load_plugin()
 
     def _load_plugin(self):
@@ -161,6 +167,12 @@ class VstDirectEngine:
 
         self.lib.VSTPluginMain.restype = ctypes.POINTER(AEffect)
         self.lib.VSTPluginMain.argtypes = [MASTER_CALLBACK]
+
+        if hasattr(self.lib, "Soniq_EffectProcessInterleaved"):
+            fn = self.lib.Soniq_EffectProcessInterleaved
+            fn.restype = None
+            fn.argtypes = [ctypes.POINTER(AEffect), ctypes.POINTER(ctypes.c_float), ctypes.c_int32]
+            self._effect_process_interleaved = fn
 
         self.plugin = self.lib.VSTPluginMain(self._master_cb)
         if not self.plugin:
@@ -444,80 +456,60 @@ class AudioBridge:
     def _audio_callback(self, indata, outdata, frames, time_info, status):
         """
         High-performance real-time audio callback.
-        Pure math & ctypes implementation with zero Python list or heap allocations inside loop.
+        Uses buffer-protocol C memcpy + zero-alloc C++ interleaved DSP (no NumPy).
         """
         if status:
             self.underruns += 1
 
         n_frames = min(frames, self.max_block_size)
-        vol = self.param_volume
+        n_bytes = n_frames * 8  # 2 channels * sizeof(float32)
 
-        peak_in_l = 0.0
-        peak_in_r = 0.0
+        try:
+            in_mv = memoryview(indata)
+            out_mv = memoryview(outdata)
+            stereo_contiguous = (
+                in_mv.c_contiguous
+                and out_mv.c_contiguous
+                and in_mv.ndim == 2
+                and in_mv.shape[1] == 2
+                and in_mv.format == "f"
+                and out_mv.format == "f"
+                and in_mv.nbytes >= n_bytes
+                and out_mv.nbytes >= n_bytes
+            )
+        except TypeError:
+            stereo_contiguous = False
 
         if not self.master_effects_on or not self.vst_engine:
-            # Clean bypass: pass through at unity gain (true system passthrough)
+            if stereo_contiguous:
+                out_mv.cast("B")[:n_bytes] = in_mv.cast("B")[:n_bytes]
+                return
             for i in range(n_frames):
                 l_val = float(indata[i, 0])
                 r_val = float(indata[i, 1]) if getattr(indata, "shape", (0, 2))[1] > 1 else l_val
-
-                al = abs(l_val)
-                ar = abs(r_val)
-                if al > peak_in_l:
-                    peak_in_l = al
-                if ar > peak_in_r:
-                    peak_in_r = ar
-
                 outdata[i, 0] = l_val
                 outdata[i, 1] = r_val
+            return
 
-            self.peak_in_l = peak_in_l
-            self.peak_in_r = peak_in_r
-            self.peak_out_l = peak_in_l
-            self.peak_out_r = peak_in_r
-        else:
-            # Stream directly into pre-allocated VST float32 buffers
-            vst = self.vst_engine
-            has_stereo = getattr(indata, "shape", (0, 2))[1] > 1
+        vst = self.vst_engine
+        if stereo_contiguous and vst._effect_process_interleaved is not None:
+            vst._interleaved_bytes[:n_bytes] = in_mv.cast("B")[:n_bytes]
+            vst._effect_process_interleaved(vst.plugin, vst.ptr_interleaved, n_frames)
+            out_mv.cast("B")[:n_bytes] = vst._interleaved_bytes[:n_bytes]
+            return
 
-            for i in range(n_frames):
-                l_val = float(indata[i, 0])
-                r_val = float(indata[i, 1]) if has_stereo else l_val
+        has_stereo = getattr(indata, "shape", (0, 2))[1] > 1
+        for i in range(n_frames):
+            l_val = float(indata[i, 0])
+            r_val = float(indata[i, 1]) if has_stereo else l_val
+            vst.buf_in_l[i] = l_val
+            vst.buf_in_r[i] = r_val
 
-                al = abs(l_val)
-                ar = abs(r_val)
-                if al > peak_in_l:
-                    peak_in_l = al
-                if ar > peak_in_r:
-                    peak_in_r = ar
+        vst.plugin.contents.processReplacing(vst.plugin, vst.in_ptrs, vst.out_ptrs, n_frames)
 
-                vst.buf_in_l[i] = l_val
-                vst.buf_in_r[i] = r_val
-
-            # Process through native C++ VST DSP (SoniqMaxDSP.dll)
-            # Master Gain and soft-knee brickwall limiter are applied inside C++ VST
-            vst.plugin.contents.processReplacing(vst.plugin, vst.in_ptrs, vst.out_ptrs, n_frames)
-
-            # Output processed stream directly from VST buffers
-            peak_out_l = 0.0
-            peak_out_r = 0.0
-            for i in range(n_frames):
-                out_l = vst.buf_out_l[i]
-                out_r = vst.buf_out_r[i]
-                outdata[i, 0] = out_l
-                outdata[i, 1] = out_r
-
-                al = abs(out_l)
-                ar = abs(out_r)
-                if al > peak_out_l:
-                    peak_out_l = al
-                if ar > peak_out_r:
-                    peak_out_r = ar
-
-            self.peak_in_l = peak_in_l
-            self.peak_in_r = peak_in_r
-            self.peak_out_l = peak_out_l
-            self.peak_out_r = peak_out_r
+        for i in range(n_frames):
+            outdata[i, 0] = vst.buf_out_l[i]
+            outdata[i, 1] = vst.buf_out_r[i]
 
     def start(self) -> bool:
         """Starts real-time system audio streaming."""

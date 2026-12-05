@@ -1,4 +1,5 @@
 """Local real-time acoustic DSP analyzer and Windows playback-loopback capture."""
+from array import array
 from dataclasses import dataclass
 import logging
 import math
@@ -14,20 +15,133 @@ DECIMATION_FACTOR = LOOPBACK_SAMPLE_RATE // SAMPLE_RATE
 LOOPBACK_ANALYSIS_FRAMES = ANALYSIS_FRAMES * DECIMATION_FACTOR
 
 
-class AudioBuffer(list):
-    """Featherweight list subclass providing shape metadata for duck-typing compatibility."""
+class AudioBuffer:
+    """Compact float32 buffer wrapper preserving shape/sequence duck-typing without NumPy."""
+
+    __slots__ = ("_data", "_channels")
+
+    def __init__(self, data=(), channels=1):
+        self._channels = channels
+        if isinstance(data, AudioBuffer):
+            self._channels = data._channels
+            self._data = array("f", data._data) if isinstance(data._data, array) else [list(row) for row in data._data]
+        elif isinstance(data, array):
+            self._data = array("f", data)
+        elif channels == 1 and isinstance(data, (list, tuple)):
+            if data and isinstance(data[0], (list, tuple)):
+                self._channels = len(data[0])
+                self._data = [list(row) for row in data]
+            else:
+                self._data = array("f", data)
+        elif isinstance(data, memoryview):
+            if data.ndim == 2:
+                self._channels = data.shape[1]
+            self._data = array("f", data.cast("B").cast("f"))
+        else:
+            self._data = array("f", data)
 
     @property
     def shape(self):
-        if len(self) > 0 and isinstance(self[0], (list, tuple)):
-            return (len(self), len(self[0]))
-        return (len(self),)
+        if isinstance(self._data, array):
+            if self._channels > 1:
+                return (len(self._data) // self._channels, self._channels)
+            return (len(self._data),)
+        if self._data and isinstance(self._data[0], (list, tuple)):
+            return (len(self._data), len(self._data[0]))
+        return (len(self._data),)
+
+    def __len__(self):
+        if isinstance(self._data, array) and self._channels > 1:
+            return len(self._data) // self._channels
+        return len(self._data)
 
     def copy(self):
         return AudioBuffer(self)
 
+    def extend_stereo(self, block):
+        """Append stereo frames from an AudioBuffer, sequence, or buffer object into flat float32 array."""
+        if not isinstance(self._data, array):
+            flat = array("f")
+            for row in self._data:
+                flat.append(float(row[0]))
+                flat.append(float(row[1]))
+            self._data = flat
+        self._channels = 2
+
+        if isinstance(block, AudioBuffer):
+            if isinstance(block._data, array):
+                self._data.extend(block._data)
+                return
+            for row in block._data:
+                self._data.append(float(row[0]))
+                self._data.append(float(row[1]))
+            return
+
+        try:
+            mv = memoryview(block)
+        except TypeError:
+            mv = None
+        if mv is not None:
+            try:
+                if mv.ndim == 2 and mv.shape[1] == 2 and mv.c_contiguous:
+                    if mv.format == "f":
+                        self._data.frombytes(mv.tobytes())
+                    else:
+                        flat_mv = mv.cast("B").cast(mv.format)
+                        try:
+                            self._data.extend(float(v) for v in flat_mv)
+                        finally:
+                            flat_mv.release()
+                    return
+            finally:
+                mv.release()
+
+        for row in block:
+            self._data.append(float(row[0]))
+            self._data.append(float(row[1]))
+
+    def discard_prefix_frames(self, frames):
+        if isinstance(self._data, array) and frames > 0:
+            del self._data[: frames * self._channels]
+
+    def clear(self):
+        if isinstance(self._data, array):
+            del self._data[:]
+        else:
+            self._data.clear()
+
+    def stereo_memoryview(self, frames=None):
+        if isinstance(self._data, array) and self._channels == 2:
+            total = len(self._data) // 2
+            count = total if frames is None else min(frames, total)
+            return memoryview(self._data)[: count * 2].cast("B").cast("f", shape=(count, 2))
+        return None
+
+    def __iter__(self):
+        if isinstance(self._data, array) and self._channels > 1:
+            ch = self._channels
+            data = self._data
+            return ((data[i], data[i + 1]) for i in range(0, len(data), ch))
+        return iter(self._data)
+
     def __getitem__(self, item):
-        val = super().__getitem__(item)
+        if isinstance(self._data, array) and self._channels > 1:
+            ch = self._channels
+            if isinstance(item, slice):
+                start, stop, step = item.indices(len(self))
+                if step == 1:
+                    return AudioBuffer(self._data[start * ch : stop * ch], channels=ch)
+                sliced = array("f")
+                for idx in range(start, stop, step):
+                    base = idx * ch
+                    sliced.extend(self._data[base : base + ch])
+                return AudioBuffer(sliced, channels=ch)
+            if item < 0:
+                item += len(self)
+            base = item * ch
+            return (self._data[base], self._data[base + 1])
+
+        val = self._data[item]
         if isinstance(item, slice):
             return AudioBuffer(val)
         return val
@@ -88,15 +202,60 @@ class BiquadFilter:
 
 
 def downsample_48k_stereo_to_16k_mono(samples):
-    """Anti-alias and downsample 48 kHz stereo to mono 16 kHz without FIR convolution overhead."""
-    if hasattr(samples, "tolist"):
-        samples = samples.tolist()
+    """Anti-alias and downsample 48 kHz stereo to mono 16 kHz without NumPy or list boxing."""
+    f1 = BiquadFilter(5500.0, 0.707, LOOPBACK_SAMPLE_RATE, "lowpass")
+    f2 = BiquadFilter(5500.0, 0.707, LOOPBACK_SAMPLE_RATE, "lowpass")
+    f1_proc = f1.process
+    f2_proc = f2.process
+    isfinite = math.isfinite
+    step = DECIMATION_FACTOR
 
-    if hasattr(samples, "shape"):
-        shape = samples.shape
-        if len(shape) != 2 or shape[1] != 2:
+    mv = None
+    owns_mv = False
+    if isinstance(samples, AudioBuffer) and isinstance(samples._data, array):
+        if samples._channels != 2:
             raise ValueError("Loopback input must be a frames-by-two-channels array.")
-    elif isinstance(samples, (list, tuple)):
+        mv = samples.stereo_memoryview()
+        owns_mv = True
+    elif not isinstance(samples, (list, tuple, AudioBuffer)):
+        try:
+            mv = memoryview(samples)
+            owns_mv = not isinstance(samples, memoryview)
+        except TypeError:
+            mv = None
+
+    if mv is not None:
+        if mv.ndim != 2 or mv.shape[1] != 2:
+            if owns_mv:
+                mv.release()
+            raise ValueError("Loopback input must be a frames-by-two-channels array.")
+        n_frames = mv.shape[0]
+        if n_frames == 0:
+            if owns_mv:
+                mv.release()
+            return AudioBuffer()
+        if mv.c_contiguous and mv.format in ("f", "d"):
+            flat = mv.cast("B").cast(mv.format)
+            try:
+                out = array("f")
+                for i in range(n_frames):
+                    base = i * 2
+                    l = flat[base]
+                    r = flat[base + 1]
+                    x = 0.0 if not (isfinite(l) and isfinite(r)) else (l + r) * 0.5
+                    y = f2_proc(f1_proc(x))
+                    if i % step == 0:
+                        out.append(y)
+                return AudioBuffer(out)
+            finally:
+                flat.release()
+                if owns_mv:
+                    mv.release()
+        if owns_mv:
+            mv.release()
+        samples = samples.tolist() if hasattr(samples, "tolist") else list(samples)
+
+    if isinstance(samples, (list, tuple, AudioBuffer)):
         if len(samples) > 0 and (not isinstance(samples[0], (list, tuple)) or len(samples[0]) != 2):
             raise ValueError("Loopback input must be a frames-by-two-channels array.")
     else:
@@ -105,15 +264,11 @@ def downsample_48k_stereo_to_16k_mono(samples):
     if not samples or len(samples) == 0:
         return AudioBuffer()
 
-    f1 = BiquadFilter(5500.0, 0.707, LOOPBACK_SAMPLE_RATE, "lowpass")
-    f2 = BiquadFilter(5500.0, 0.707, LOOPBACK_SAMPLE_RATE, "lowpass")
-
-    out = []
-    step = DECIMATION_FACTOR
+    out = array("f")
     for i, s in enumerate(samples):
         l, r = float(s[0]), float(s[1])
-        x = 0.0 if not (math.isfinite(l) and math.isfinite(r)) else (l + r) * 0.5
-        y = f2.process(f1.process(x))
+        x = 0.0 if not (isfinite(l) and isfinite(r)) else (l + r) * 0.5
+        y = f2_proc(f1_proc(x))
         if i % step == 0:
             out.append(y)
 
@@ -187,66 +342,152 @@ class LightweightDspClassifier:
         if sample_rate != SAMPLE_RATE:
             raise ValueError(f"Classifier requires {SAMPLE_RATE} Hz audio.")
 
-        if hasattr(samples, "tolist"):
-            samples = samples.tolist()
-
-        if not samples or len(samples) == 0:
+        if samples is None:
             return AudioAnalysis("silence", 1.0, 0.0, "Silence", 1.0)
 
-        # Handle 2D / Stereo
-        if isinstance(samples[0], (list, tuple)):
-            if len(samples[0]) != 2:
-                raise ValueError("Audio must be mono or a frames-by-channels array.")
-            mono = [(float(s[0]) + float(s[1])) * 0.5 for s in samples]
-        else:
-            mono = [float(s) for s in samples]
-
-        # Sanitize non-finite values and clip
-        cleaned = []
-        for s in mono:
-            if not math.isfinite(s):
-                cleaned.append(0.0)
-            elif s > 1.0:
-                cleaned.append(1.0)
-            elif s < -1.0:
-                cleaned.append(-1.0)
+        # Resolve compact zero-copy iterable without full-buffer list boxing
+        is_stereo = False
+        mv = None
+        if isinstance(samples, AudioBuffer):
+            if len(samples) == 0:
+                return AudioAnalysis("silence", 1.0, 0.0, "Silence", 1.0)
+            if isinstance(samples._data, array):
+                if samples._channels == 2:
+                    is_stereo = True
+                elif samples._channels != 1:
+                    raise ValueError("Audio must be mono or a frames-by-channels array.")
+                seq = samples._data
             else:
-                cleaned.append(s)
-        mono = cleaned
+                if isinstance(samples._data[0], (list, tuple)):
+                    if len(samples._data[0]) != 2:
+                        raise ValueError("Audio must be mono or a frames-by-channels array.")
+                    is_stereo = True
+                seq = samples._data
+        elif isinstance(samples, (list, tuple)):
+            if len(samples) == 0:
+                return AudioAnalysis("silence", 1.0, 0.0, "Silence", 1.0)
+            if isinstance(samples[0], (list, tuple)):
+                if len(samples[0]) != 2:
+                    raise ValueError("Audio must be mono or a frames-by-channels array.")
+                is_stereo = True
+            seq = samples
+        else:
+            try:
+                mv = memoryview(samples)
+            except TypeError:
+                mv = None
+            if mv is not None:
+                if mv.shape[0] == 0:
+                    return AudioAnalysis("silence", 1.0, 0.0, "Silence", 1.0)
+                if mv.ndim == 2:
+                    if mv.shape[1] != 2:
+                        raise ValueError("Audio must be mono or a frames-by-channels array.")
+                    is_stereo = True
+                elif mv.ndim != 1:
+                    raise ValueError("Audio must be mono or a frames-by-channels array.")
+                seq = mv.cast("B").cast(mv.format) if mv.c_contiguous and mv.format in ("f", "d") else (
+                    samples.tolist() if hasattr(samples, "tolist") else list(samples)
+                )
+            else:
+                if hasattr(samples, "tolist"):
+                    samples = samples.tolist()
+                if not samples or len(samples) == 0:
+                    return AudioAnalysis("silence", 1.0, 0.0, "Silence", 1.0)
+                if isinstance(samples[0], (list, tuple)):
+                    if len(samples[0]) != 2:
+                        raise ValueError("Audio must be mono or a frames-by-channels array.")
+                    is_stereo = True
+                seq = samples
 
-        n = len(mono)
-        if n == 0:
-            return AudioAnalysis("silence", 1.0, 0.0, "Silence", 1.0)
-
-        sum_sq = sum(s * s for s in mono)
-        rms = math.sqrt(sum_sq / n)
-        if rms < SILENCE_RMS:
-            return AudioAnalysis("silence", 1.0, rms, "Silence", 1.0)
-
-        peak = max(abs(s) for s in mono)
-        crest = peak / (rms + 1e-9)
-
-        # Spectral energy via 3 Biquad IIR filters
-        # Bass: 100 Hz bandpass (Q=0.7)
         bass_filter = BiquadFilter(100.0, 0.7, sample_rate, "bandpass")
-        # Vocal: 1400 Hz bandpass (Q=0.55)
         vocal_filter = BiquadFilter(1400.0, 0.55, sample_rate, "bandpass")
-        # High: 5000 Hz highpass (Q=0.7)
         high_filter = BiquadFilter(5000.0, 0.7, sample_rate, "highpass")
+        bass_proc = bass_filter.process
+        vocal_proc = vocal_filter.process
+        high_proc = high_filter.process
+        isfinite = math.isfinite
 
+        sum_sq = 0.0
+        peak = 0.0
         bass_energy = 0.0
         vocal_energy = 0.0
         high_energy = 0.0
 
-        for x in mono:
-            by = bass_filter.process(x)
-            bass_energy += by * by
+        try:
+            if is_stereo and isinstance(seq, (array, memoryview)):
+                n = len(seq) // 2
+                for i in range(0, n * 2, 2):
+                    x = (float(seq[i]) + float(seq[i + 1])) * 0.5
+                    if not isfinite(x):
+                        x = 0.0
+                    elif x > 1.0:
+                        x = 1.0
+                    elif x < -1.0:
+                        x = -1.0
+                    sum_sq += x * x
+                    ax = x if x >= 0.0 else -x
+                    if ax > peak:
+                        peak = ax
+                    by = bass_proc(x)
+                    bass_energy += by * by
+                    vy = vocal_proc(x)
+                    vocal_energy += vy * vy
+                    hy = high_proc(x)
+                    high_energy += hy * hy
+            elif is_stereo:
+                n = len(seq)
+                for s in seq:
+                    x = (float(s[0]) + float(s[1])) * 0.5
+                    if not isfinite(x):
+                        x = 0.0
+                    elif x > 1.0:
+                        x = 1.0
+                    elif x < -1.0:
+                        x = -1.0
+                    sum_sq += x * x
+                    ax = x if x >= 0.0 else -x
+                    if ax > peak:
+                        peak = ax
+                    by = bass_proc(x)
+                    bass_energy += by * by
+                    vy = vocal_proc(x)
+                    vocal_energy += vy * vy
+                    hy = high_proc(x)
+                    high_energy += hy * hy
+            else:
+                n = len(seq)
+                for s in seq:
+                    x = float(s)
+                    if not isfinite(x):
+                        x = 0.0
+                    elif x > 1.0:
+                        x = 1.0
+                    elif x < -1.0:
+                        x = -1.0
+                    sum_sq += x * x
+                    ax = x if x >= 0.0 else -x
+                    if ax > peak:
+                        peak = ax
+                    by = bass_proc(x)
+                    bass_energy += by * by
+                    vy = vocal_proc(x)
+                    vocal_energy += vy * vy
+                    hy = high_proc(x)
+                    high_energy += hy * hy
+        finally:
+            if isinstance(seq, memoryview):
+                seq.release()
+            if mv is not None and not isinstance(samples, memoryview):
+                mv.release()
 
-            vy = vocal_filter.process(x)
-            vocal_energy += vy * vy
+        if n == 0:
+            return AudioAnalysis("silence", 1.0, 0.0, "Silence", 1.0)
 
-            hy = high_filter.process(x)
-            high_energy += hy * hy
+        rms = math.sqrt(sum_sq / n)
+        if rms < SILENCE_RMS:
+            return AudioAnalysis("silence", 1.0, rms, "Silence", 1.0)
+
+        crest = peak / (rms + 1e-9)
 
         total_power = sum_sq + 1e-12
         bass_ratio = bass_energy / total_power

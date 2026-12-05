@@ -143,8 +143,10 @@ def get_process_name_by_pid(pid):
         return cached
     try:
         name = psutil.Process(pid).name().lower()
-        if len(_PID_NAME_CACHE) > 512:
-            _PID_NAME_CACHE.clear()
+        if len(_PID_NAME_CACHE) >= 256:
+            # Evict oldest half to avoid full-cache cold misses
+            for old_pid in list(_PID_NAME_CACHE)[:128]:
+                _PID_NAME_CACHE.pop(old_pid, None)
         _PID_NAME_CACHE[pid] = name
         return name
     except Exception:

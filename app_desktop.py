@@ -583,7 +583,8 @@ class SoniqDesktopApp(ctk.CTk):
         self.tab_settings_parent = tab_settings_parent
 
         self.tabview.configure(command=self.on_tab_changed)
-        self.after(80, self.build_secondary_tabs)
+        if "--minimized" not in sys.argv:
+            self.after(80, self.build_secondary_tabs)
 
         # Floating Toast Notification Banner (Slide down from top)
         self.toast = ToastNotificationBanner(self)
@@ -1323,6 +1324,8 @@ class SoniqDesktopApp(ctk.CTk):
         cached_active_sources = []
         bg_check_counter = 0
         last_oem_check = 0.0
+        last_battery_check = 0.0
+        on_battery = False
 
         while self.running:
             is_vis = getattr(self, "is_window_visible", True)
@@ -1490,16 +1493,19 @@ class SoniqDesktopApp(ctk.CTk):
                     logger.exception("Auto-adapt monitor iteration failed")
                     last_error_log = now
 
-            # Decoupled sleep: 0.30s when visible for quick cues, 1.50s when minimized in tray
-            # Decoupled sleep with laptop battery awareness:
-            # When on battery power, relax polling to conserve power.
-            poll_sleep = 0.30 if is_vis else 1.50
-            try:
-                battery = psutil.sensors_battery()
-                if battery and not battery.power_plugged:
-                    poll_sleep = 0.70 if is_vis else 2.20
-            except Exception:
-                pass
+            # Decoupled sleep with cached battery check (every 10s instead of every 300ms)
+            now_sleep = time.monotonic()
+            if now_sleep - last_battery_check >= 10.0:
+                last_battery_check = now_sleep
+                try:
+                    battery = psutil.sensors_battery()
+                    on_battery = bool(battery and not battery.power_plugged)
+                except Exception:
+                    on_battery = False
+            if on_battery:
+                poll_sleep = 0.70 if is_vis else 2.20
+            else:
+                poll_sleep = 0.30 if is_vis else 1.50
             time.sleep(poll_sleep)
 
     def apply_auto_profile_silently(self, target_profile):
@@ -1640,6 +1646,8 @@ class SoniqDesktopApp(ctk.CTk):
 
     def _restore_window(self):
         self.is_window_visible = True
+        if self.tab_eq is None or self.tab_smart is None or self.tab_settings is None:
+            self.after(20, self.build_secondary_tabs)
         self.deiconify()
         self.lift()
         self.focus_force()
@@ -1651,7 +1659,23 @@ class SoniqDesktopApp(ctk.CTk):
         self.after(0, lambda: self.master_switch.toggle())
 
     def tray_toggle_auto_adapt(self):
-        self.after(0, lambda: self.tab_smart.switch_auto_app.toggle())
+        def _toggle():
+            if getattr(self, "tab_smart", None) and hasattr(self.tab_smart, "switch_auto_app"):
+                self.tab_smart.switch_auto_app.toggle()
+            else:
+                self.auto_app_enabled = not self.auto_app_enabled
+                self._auto_applied_profile_key = None
+                self._auto_apply_pending_profile_key = None
+                self._auto_apply_retry_after = 0.0
+                self.save_persisted_profile()
+                if hasattr(self, "lbl_active_app"):
+                    self.lbl_active_app.configure(text=self._signature_status_text())
+                if hasattr(self, "tab_audio"):
+                    self.tab_audio.update_auto_mode_indicator(self.auto_app_enabled)
+                if not self.auto_app_enabled:
+                    self._set_sense_content_analysis(False)
+                    self.apply_to_system_audio(profile=self.profiles[self.active_profile_key])
+        self.after(0, _toggle)
 
     def quit_application(self):
         self.running = False
