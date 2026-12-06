@@ -335,7 +335,6 @@ class SettingsTab(ctk.CTkFrame):
             ("Ctrl + Alt + 1", "Preset 1: Music"),
             ("Ctrl + Alt + 2", "Preset 2: Movie"),
             ("Ctrl + Alt + 3", "Preset 3: Gaming"),
-            ("Ctrl + Alt + 4", "Preset 4: Voice"),
         ]
 
         for idx, (combo, action) in enumerate(shortcuts):

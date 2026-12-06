@@ -146,8 +146,8 @@ class AppRuleTests(unittest.TestCase):
             "gaming",
         )
         self.assertEqual(
-            resolve_fast_profile("teams.exe", speech_profile="voice"),
-            "voice",
+            resolve_fast_profile("teams.exe", speech_profile="movie"),
+            "movie",
         )
 
     def test_debouncer_requires_consecutive_observations(self):
@@ -318,7 +318,7 @@ class DaemonIntegrationTests(unittest.TestCase):
             # Now run enough iterations to exceed hysteresis threshold
             for _ in range(100):
                 daemon.run_iteration()
-            self.assertEqual(daemon.current_profile, "voice")
+            self.assertEqual(daemon.current_profile, "movie")
             install.assert_called_once()
 
 

@@ -150,7 +150,7 @@ def build_windows_fluent_theme():
 # Windows Native Fluent Theme Palette
 THEME = build_windows_fluent_theme()
 
-# 4 Streamlined Core Built-In Profiles
+# 3 Streamlined Core Built-In Profiles
 DEFAULT_PROFILES = {
     "music": {
         "title": "Music",
@@ -184,17 +184,6 @@ DEFAULT_PROFILES = {
         "spatial": 210,
         "volume": 4.5,
         "eq": [-1.5, 0.0, 0.5, -0.5, 1.5, 3.0, 4.0, 3.5, 2.5, 1.5]
-    },
-    "voice": {
-        "title": "Voice",
-        "icon": "🎙️",
-        "badge": "CALLS / STUDY",
-        "desc": "Clean vocal focus with 300 Hz mud notch and reduced low-end boom for meetings and speech.",
-        "bass": 10,
-        "clarity": 95,
-        "spatial": 105,
-        "volume": 5.0,
-        "eq": [-4.0, -2.0, 0.0, -1.5, 1.5, 3.0, 3.5, 2.0, 0.5, -1.0]
     }
 }
 
@@ -203,7 +192,8 @@ LEGACY_PROFILE_KEY_MAP = {
     "cinema_dialogue": "movie",
     "bass_beast": "music",
     "fps_gaming": "gaming",
-    "voice_meeting": "voice",
+    "voice": "movie",
+    "voice_meeting": "movie",
 }
 
 SENSE_BROWSER_PROCESSES = frozenset({
@@ -303,7 +293,7 @@ def should_classify_browser_audio(session_process_names):
 DEFAULT_SENSE_PROFILE_ASSIGNMENTS = {
     "gaming": "gaming",
     "music": "music",
-    "speech": "voice",
+    "speech": "movie",
     "other": "movie",
 }
 

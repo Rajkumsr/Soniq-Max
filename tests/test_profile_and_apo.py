@@ -23,6 +23,7 @@ from export_system_apo import (
 
 class ProfileValidationTests(unittest.TestCase):
     def test_builtin_profiles_are_valid(self):
+        self.assertEqual(list(DEFAULT_PROFILES.keys()), ["music", "movie", "gaming"])
         for profile in DEFAULT_PROFILES.values():
             validate_profile_data(profile)
 
@@ -42,7 +43,7 @@ class ProfileValidationTests(unittest.TestCase):
         assignments = {
             "gaming": "gaming",
             "music": "movie",
-            "speech": "voice",
+            "speech": "movie",
             "other": "music",
         }
 
@@ -50,8 +51,9 @@ class ProfileValidationTests(unittest.TestCase):
         self.assertEqual(resolve_sense_profile("fps_gaming", assignments), "gaming")
         self.assertEqual(resolve_sense_profile("music", assignments), "movie")
         self.assertEqual(resolve_sense_profile("bass_beast", assignments), "movie")
-        self.assertEqual(resolve_sense_profile("voice", assignments), "voice")
-        self.assertEqual(resolve_sense_profile("voice_meeting", assignments), "voice")
+        self.assertEqual(resolve_sense_profile("voice", assignments), "movie")
+        self.assertEqual(resolve_sense_profile("voice_meeting", assignments), "movie")
+        self.assertEqual(resolve_sense_profile("voice", {"speech": "voice"}), "movie")
         self.assertEqual(resolve_sense_profile("other", assignments), "music")
         self.assertEqual(resolve_sense_profile("unknown_target", assignments), "unknown_target")
 

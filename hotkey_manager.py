@@ -44,7 +44,6 @@ class GlobalHotkeyManager:
             104: (ord('1'), "select_preset_0"),
             105: (ord('2'), "select_preset_1"),
             106: (ord('3'), "select_preset_2"),
-            107: (ord('4'), "select_preset_3"),
         }
 
         # Force thread message queue creation

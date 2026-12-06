@@ -402,9 +402,10 @@ class AudioTab(ctk.CTkFrame):
                 scrollbar_button_color=THEME["pill_border"],
                 scrollbar_button_hover_color=THEME["accent_bronze"],
             )
+            self.profile_bar.pack(fill="x")
         else:
             self.profile_bar = ctk.CTkFrame(self.prof_container, fg_color="transparent")
-        self.profile_bar.pack(fill="x")
+            self.profile_bar.pack(anchor="center")
 
         for index, (key, p) in enumerate(profiles.items()):
             is_active = (key == active_key)

@@ -67,7 +67,7 @@ def read_foreground_app():
 
 
 def resolve_fast_profile(process_name, detected_profile=None, music_profile="music",
-                         speech_profile="voice", game_profile="gaming"):
+                         speech_profile="movie", game_profile="gaming"):
     """Map known foreground apps to fast-path profiles; browsers use audio analysis."""
     process_name = process_name.casefold()
     if process_name in BROWSER_PROCESSES:
@@ -236,7 +236,7 @@ class SoniqSenseDaemon:
         poll_interval=DEFAULT_POLL_INTERVAL,
         debounce=DEFAULT_DEBOUNCE,
         music_profile="music",
-        speech_profile="voice",
+        speech_profile="movie",
         game_profile="gaming",
         cinema_profile="movie",
         foreground_reader=read_foreground_app,
@@ -515,7 +515,7 @@ def build_argument_parser():
     parser.add_argument("--debounce", type=int, choices=(2, 3), default=DEFAULT_DEBOUNCE)
     parser.add_argument("--game-profile", choices=DEFAULT_PROFILES, default="gaming")
     parser.add_argument("--music-profile", choices=DEFAULT_PROFILES, default="music")
-    parser.add_argument("--speech-profile", choices=DEFAULT_PROFILES, default="voice")
+    parser.add_argument("--speech-profile", choices=DEFAULT_PROFILES, default="movie")
     parser.add_argument("--log-file", help="Override the rotating log path.")
     parser.add_argument("--log-level", choices=("DEBUG", "INFO", "WARNING"), default="INFO")
     parser.add_argument("--quiet", action="store_true", help="Disable console logging; file logging remains enabled.")

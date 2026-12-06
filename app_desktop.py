@@ -278,6 +278,8 @@ class SoniqDesktopApp(ctk.CTk):
             if isinstance(assignments, dict):
                 for category in self.sense_profile_assignments:
                     profile = assignments.get(category)
+                    if isinstance(profile, str):
+                        profile = LEGACY_PROFILE_KEY_MAP.get(profile, profile)
                     if isinstance(profile, str) and profile in self.profiles:
                         self.sense_profile_assignments[category] = profile
                     elif category in assignments:
@@ -1544,7 +1546,6 @@ class SoniqDesktopApp(ctk.CTk):
             "music",
             "movie",
             "gaming",
-            "voice",
         ]
 
         if action == "toggle_bypass":
