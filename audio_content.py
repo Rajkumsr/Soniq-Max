@@ -7,12 +7,12 @@ import threading
 
 logger = logging.getLogger(__name__)
 
-SAMPLE_RATE = 16000
+SAMPLE_RATE = 48000
 ANALYSIS_FRAMES = SAMPLE_RATE
 SILENCE_RMS = 0.002
 LOOPBACK_SAMPLE_RATE = 48000
-DECIMATION_FACTOR = LOOPBACK_SAMPLE_RATE // SAMPLE_RATE
-LOOPBACK_ANALYSIS_FRAMES = ANALYSIS_FRAMES * DECIMATION_FACTOR
+DECIMATION_FACTOR = LOOPBACK_SAMPLE_RATE // 16000
+LOOPBACK_ANALYSIS_FRAMES = ANALYSIS_FRAMES
 
 
 class AudioBuffer:
@@ -117,6 +117,13 @@ class AudioBuffer:
             return memoryview(self._data)[: count * 2].cast("B").cast("f", shape=(count, 2))
         return None
 
+    def window(self, frames):
+        """Return a zero-copy prefix view of at most `frames` frames when array-backed."""
+        if isinstance(self._data, array):
+            count = min(int(frames), len(self))
+            return _AudioWindow(self._data, self._channels, max(0, count))
+        return self[:frames]
+
     def __iter__(self):
         if isinstance(self._data, array) and self._channels > 1:
             ch = self._channels
@@ -148,6 +155,30 @@ class AudioBuffer:
 
     def __pow__(self, power):
         return AudioBuffer([x ** power for x in self])
+
+
+class _AudioWindow:
+    """Zero-copy read-only prefix view over an array-backed AudioBuffer."""
+
+    __slots__ = ("_data", "_channels", "_frames")
+
+    def __init__(self, data, channels, frames):
+        self._data = data
+        self._channels = channels
+        self._frames = frames
+
+    @property
+    def shape(self):
+        return (self._frames, self._channels) if self._channels > 1 else (self._frames,)
+
+    def __len__(self):
+        return self._frames
+
+    def copy(self):
+        return AudioBuffer(
+            self._data[: self._frames * self._channels],
+            channels=self._channels,
+        )
 
 
 @dataclass(frozen=True)
@@ -339,8 +370,15 @@ class LightweightDspClassifier:
         self.labels = ["Silence", "Music", "Speech", "Cinema", "Gaming"]
 
     def analyze(self, samples, sample_rate=SAMPLE_RATE):
-        if sample_rate != SAMPLE_RATE:
-            raise ValueError(f"Classifier requires {SAMPLE_RATE} Hz audio.")
+        if (
+            isinstance(sample_rate, bool)
+            or not isinstance(sample_rate, (int, float))
+            or not math.isfinite(sample_rate)
+            or sample_rate <= 10000
+        ):
+            raise ValueError(
+                "Classifier requires a native sample rate above 10000 Hz."
+            )
 
         if samples is None:
             return AudioAnalysis("silence", 1.0, 0.0, "Silence", 1.0)
@@ -348,7 +386,8 @@ class LightweightDspClassifier:
         # Resolve compact zero-copy iterable without full-buffer list boxing
         is_stereo = False
         mv = None
-        if isinstance(samples, AudioBuffer):
+        frame_limit = None
+        if isinstance(samples, (AudioBuffer, _AudioWindow)):
             if len(samples) == 0:
                 return AudioAnalysis("silence", 1.0, 0.0, "Silence", 1.0)
             if isinstance(samples._data, array):
@@ -357,6 +396,8 @@ class LightweightDspClassifier:
                 elif samples._channels != 1:
                     raise ValueError("Audio must be mono or a frames-by-channels array.")
                 seq = samples._data
+                if isinstance(samples, _AudioWindow):
+                    frame_limit = samples._frames
             else:
                 if isinstance(samples._data[0], (list, tuple)):
                     if len(samples._data[0]) != 2:
@@ -415,7 +456,7 @@ class LightweightDspClassifier:
 
         try:
             if is_stereo and isinstance(seq, (array, memoryview)):
-                n = len(seq) // 2
+                n = frame_limit if frame_limit is not None else len(seq) // 2
                 for i in range(0, n * 2, 2):
                     x = (float(seq[i]) + float(seq[i + 1])) * 0.5
                     if not isfinite(x):
@@ -455,8 +496,11 @@ class LightweightDspClassifier:
                     hy = high_proc(x)
                     high_energy += hy * hy
             else:
-                n = len(seq)
-                for s in seq:
+                n = frame_limit if frame_limit is not None else len(seq)
+                limit = n
+                for idx, s in enumerate(seq):
+                    if idx >= limit:
+                        break
                     x = float(s)
                     if not isfinite(x):
                         x = 0.0
@@ -610,8 +654,7 @@ class AudioContentMonitor:
                         samples = recorder.record(numframes=LOOPBACK_ANALYSIS_FRAMES)
                         if not self._enabled_event.is_set() or self._shutdown_event.is_set():
                             break
-                        mono_16k = downsample_48k_stereo_to_16k_mono(samples)
-                        result = classifier.analyze(mono_16k, SAMPLE_RATE)
+                        result = classifier.analyze(samples, LOOPBACK_SAMPLE_RATE)
                         with self._lock:
                             self._latest_result = result
                         if self._on_result:

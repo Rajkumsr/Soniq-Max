@@ -16,7 +16,6 @@ from audio_content import (
     LOOPBACK_SAMPLE_RATE,
     SAMPLE_RATE,
     LightweightDspClassifier,
-    downsample_48k_stereo_to_16k_mono,
 )
 from constants import (
     APO_DEFAULT_PATH,
@@ -33,9 +32,7 @@ from windows_audio import classify_audio_stream_dynamically, get_process_name_by
 logger = logging.getLogger("soniq_sense")
 
 CAPTURE_BLOCK_FRAMES = 4096
-CAPTURE_ANALYSIS_FRAMES = ANALYSIS_FRAMES * (
-    LOOPBACK_SAMPLE_RATE // SAMPLE_RATE
-)
+CAPTURE_ANALYSIS_FRAMES = LOOPBACK_SAMPLE_RATE
 ANALYSIS_HOP_FRAMES = CAPTURE_ANALYSIS_FRAMES // 2
 DEFAULT_POLL_INTERVAL = 0.25
 DEFAULT_DEBOUNCE = 3
@@ -119,6 +116,7 @@ class WasapiLoopbackCapture:
         self.device_hint = device_hint.casefold() if device_hint else None
         self.speaker = None
         self.recorder = None
+        self.sample_rate = LOOPBACK_SAMPLE_RATE
 
     @property
     def device_name(self):
@@ -405,21 +403,12 @@ class SoniqSenseDaemon:
             if len(self._audio_buffer) < CAPTURE_ANALYSIS_FRAMES:
                 return None
 
-            analysis_view = self._audio_buffer.stereo_memoryview(CAPTURE_ANALYSIS_FRAMES)
+            capture_rate = getattr(self.capture, "sample_rate", SAMPLE_RATE)
+            analysis_samples = self._audio_buffer.window(CAPTURE_ANALYSIS_FRAMES)
             try:
-                model_samples = downsample_48k_stereo_to_16k_mono(
-                    analysis_view if analysis_view is not None else self._audio_buffer[:CAPTURE_ANALYSIS_FRAMES]
-                )
+                return self.classifier.analyze(analysis_samples, sample_rate=capture_rate)
             finally:
-                if analysis_view is not None:
-                    analysis_view.release()
-                    analysis_view = None
-            self._audio_buffer.discard_prefix_frames(ANALYSIS_HOP_FRAMES)
-            if model_samples.shape[0] != SAMPLE_RATE:
-                raise RuntimeError(
-                    f"Expected {SAMPLE_RATE} downsampled frames; received {model_samples.shape[0]}."
-                )
-            return self.classifier.analyze(model_samples, sample_rate=SAMPLE_RATE)
+                self._audio_buffer.discard_prefix_frames(ANALYSIS_HOP_FRAMES)
         except Exception:
             self._close_capture()
             self._capture_retry_at = time.monotonic() + self._capture_retry_delay

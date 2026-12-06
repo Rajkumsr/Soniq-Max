@@ -5,7 +5,12 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import MagicMock, Mock, patch
 
-from audio_content import AudioAnalysis, AudioBuffer, downsample_48k_stereo_to_16k_mono
+from audio_content import (
+    AudioAnalysis,
+    AudioBuffer,
+    LightweightDspClassifier,
+    downsample_48k_stereo_to_16k_mono,
+)
 from soniq_sense_daemon import (
     BROWSER_PROCESSES,
     CAPTURE_ANALYSIS_FRAMES,
@@ -204,11 +209,35 @@ class DaemonIntegrationTests(unittest.TestCase):
 
         self.assertEqual(capture.open_count, 1)
         self.assertEqual(len(classifier.calls), 3)
-        self.assertEqual(classifier.calls[0][0].shape, (16000,))
-        self.assertEqual(classifier.calls[0][1], 16000)
+        self.assertEqual(classifier.calls[0][0].shape, (48000, 2))
+        self.assertEqual(classifier.calls[0][1], 48000)
         self.assertEqual(daemon.current_profile, "music")
         install.assert_called_once()
         self.assertEqual(CAPTURE_ANALYSIS_FRAMES, 48000)
+
+    def test_browser_native_classifier_runs_at_48khz_without_resampling(self):
+        capture = FakeCapture()
+        block = AudioBuffer(
+            [
+                [0.12 * math.sin(2 * math.pi * 100 * i / 48000)] * 2
+                for i in range(CAPTURE_BLOCK_FRAMES)
+            ]
+        )
+        capture.read_block = lambda: block
+        app = ForegroundApp("chrome.exe", 35, 350)
+        daemon = SoniqSenseDaemon(
+            config_path=os.path.join(tempfile.gettempdir(), "config.txt"),
+            capture=capture,
+            classifier=LightweightDspClassifier(),
+            foreground_reader=lambda: app,
+            debounce=2,
+        )
+        with patch("soniq_sense_daemon.install_apo_config") as install:
+            for _ in range(18):
+                daemon.run_iteration()
+
+        self.assertEqual(daemon.current_profile, "music")
+        install.assert_called_once()
 
     def test_browser_analysis_holds_current_profile_for_unknown_audio(self):
         capture = FakeCapture()
