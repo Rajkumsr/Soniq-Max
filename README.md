@@ -10,15 +10,16 @@
 [![Python: 3.10+](https://img.shields.io/badge/python-3.10%2B-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org/)
 [![C++: 17](https://img.shields.io/badge/C%2B%2B-17-00599C?style=for-the-badge&logo=c%2B%2B&logoColor=white)](https://isocpp.org/)
 [![VST: 2.4 (64-bit)](https://img.shields.io/badge/VST-2.4%20(x64)-FF6F00?style=for-the-badge)](https://equalizerapo.com/)
-[![Python Tests: 51 Passing](https://img.shields.io/badge/pytest-51%20passed-2EA44F?style=for-the-badge&logo=pytest&logoColor=white)](https://pytest.org/)
-[![Native C++ Tests: 25 Passing](https://img.shields.io/badge/native%20tests-25%20passed-0078D6?style=for-the-badge)](https://github.com/Rajkumsr/Soniq-Max)
+[![Python Tests: 58 Passing](https://img.shields.io/badge/pytest-58%20passed-2EA44F?style=for-the-badge&logo=pytest&logoColor=white)](https://pytest.org/)
+[![Native C++ Tests: 28 Passing](https://img.shields.io/badge/native%20tests-28%20passed-0078D6?style=for-the-badge)](https://github.com/Rajkumsr/Soniq-Max)
+[![Release: v2.5.0](https://img.shields.io/badge/release-v2.5.0-0078D6?style=for-the-badge&logo=github)](https://github.com/Rajkumsr/Soniq-Max/releases/latest)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue?style=for-the-badge)](LICENSE)
 
 <br/>
 
-**SONIQ MAX PRO** is an open-source, system-wide audio enhancement suite and control plane for [Equalizer APO](https://sourceforge.net/projects/equalizerapo/) and direct Windows audio streams. It operates around a **custom-compiled, native 64-bit C++ Psychoacoustic DSP Engine (`SoniqMaxDSP.dll`)** that acts as the **Single Source of Truth (SSOT)** for all audio processing, executing directly inside the Windows Audio Processing Object pipeline (`audiodg.exe`) with **sub-millisecond latency** ($12.65\text{ }\mu\text{s}$ callback time).
+**SONIQ MAX PRO** is an open-source, system-wide audio enhancement suite and control plane for [Equalizer APO](https://sourceforge.net/projects/equalizerapo/) and direct Windows audio streams. It operates around a **custom-compiled, native 64-bit C++ Psychoacoustic DSP Engine (`SoniqVSTPlugin.dll`)** that acts as the **Single Source of Truth (SSOT)** for all audio processing, executing directly inside the Windows Audio Processing Object pipeline (`audiodg.exe`) with **sub-millisecond latency** ($12.65\text{ }\mu\text{s}$ callback time).
 
-[Showcase](#-application-interface--live-showcase) • [Quickstart](#-quickstart) • [Architecture](#-system-architecture) • [DSP Engine](#-native-psychoacoustic-dsp-engine) • [Equalizer APO Setup](#-equalizer-apo-configuration) • [Building from Source](#-building-the-vst-from-source) • [Test Suite](#-automated-testing)
+[Showcase](#-application-interface--live-showcase) • [Quickstart](#-quickstart) • [Architecture](#-system-architecture) • [OEM Coexistence](#-3-oem-audio--windows-device-effects-coexistence) • [Equalizer APO Setup](#-equalizer-apo-configuration) • [Building from Source](#-building-the-vst-from-source) • [Test Suite](#-automated-testing)
 
 ---
 
@@ -29,12 +30,12 @@
 | **Audio Suite Dashboard** | **10-Band Graphic Equalizer** |
 | :---: | :---: |
 | [![Audio Dashboard](Proof/Screenshot%202026-11-25%20222028.png)](Proof/Screenshot%202026-11-25%20222028.png) | [![10-Band Graphic Equalizer](Proof/Screenshot%202026-11-25%20222125.png)](Proof/Screenshot%202026-11-25%20222125.png) |
-| *Streamlined profiles (`Music`, `Movie`, `Gaming`, `Voice`), stereo widener, dynamic bass exciter, dialogue clarity, and lookahead peak limiter.* | *Studio-grade 10-band parametric EQ biquad filters (32 Hz – 16 kHz) with one-click presets and real-time gain ramping.* |
+| *Streamlined core presets (`Music`, `Movie`, `Gaming`) centered in the dashboard alongside custom presets, stereo widener, dynamic bass exciter, dialogue clarity, and lookahead peak limiter.* | *Studio-grade 10-band parametric EQ biquad filters (32 Hz – 16 kHz) with one-click presets and real-time gain ramping.* |
 
-| **Soniq Sense AI Routing** | **Audio Pipeline & VST Engine** |
+| **Soniq Sense Auto-Adaptation** | **Audio Pipeline & VST Engine** |
 | :---: | :---: |
 | [![Soniq Sense Auto-Adaptation](Proof/Screenshot%202026-11-25%20222150.png)](Proof/Screenshot%202026-11-25%20222150.png) | [![Settings & System Audio Pipeline](Proof/Screenshot%202026-11-25%20222213.png)](Proof/Screenshot%202026-11-25%20222213.png) |
-| *Real-time WASAPI endpoint detection (JBL Headphone sub-bass auto-pass) with debounced content classification.* | *Native 64-bit VST 2.4 driver integration (`SoniqMaxDSP.dll`), latency diagnostics, and global Win32 system hotkeys.* |
+| *Real-time WASAPI endpoint & Windows Device Effects detection, native 48 kHz content analysis, and configurable preset assignments.* | *Native 64-bit VST 2.4 driver integration (`SoniqVSTPlugin.dll`), OEM yield controls, startup options, and global Win32 system hotkeys.* |
 
 ---
 
@@ -52,29 +53,36 @@ Modern PC audio systems—especially laptop speakers, budget monitors, and consu
 
 ## ⚡ Key Architectural Features
 
-### 🎛️ 1. Native 64-Bit C++ VST 2.4 Engine (`SoniqVSTPlugin.dll` / `SoniqMaxDSP.dll`)
+### 🎛️ 1. Native 64-Bit C++ VST 2.4 Engine (`SoniqVSTPlugin.dll`)
 Engineered with the decoupled pure C++17 **SoniqAther DSP Engine** (`vst/src/SoniqAther.hpp`) and compiled with `-O3 -static` optimizations:
 * **10-Band Parametric Equalizer:** Native IIR biquad peaking filters (32 Hz, 64 Hz, 125 Hz, 250 Hz, 500 Hz, 1 kHz, 2 kHz, 4 kHz, 8 kHz, 16 kHz) with smooth parameter transitions and exact gain accuracy ($\pm 12\text{ dB}$).
 * **Headroom Preamp Stage:** Ramped linear gain management ($10^{\text{Preamp}_{\text{dB}}/20}$) pulls digital levels down before boosting EQ, eliminating digital clipping.
 * **Harmonic Bass Exciter (The Missing Fundamental):** Low-pass fundamental extraction (<130 Hz), 28 Hz subsonic protection, symmetrical 2nd-order ($s^2$ with 25 Hz DC blocker) and 3rd-order ($\tanh(2s) - 0.5s$) harmonic generation, and a dynamic wet/dry blend law.
 * **Vocal Clarity & Presence Network:** Triple-stage formant network: $+5.5\text{ dB}$ formant boost at **2.9 kHz**, adaptive high-shelf de-esser at **7.5 kHz**, and a **300 Hz** lower-mid notch to eliminate boxiness.
 * **Center-Preserving Mid/Side Spatializer:** Converts $L/R \to M/S$, expanding only the side stereo content while keeping dialogue and center images 100% intact (verified $100\%$ mono compatible with $< 6 \times 10^{-8}$ delta). Includes optional **HRTF Binaural** headphone soundstage with Interaural Time Differences (ITD) and head-shadow filtering.
-* **True Lookahead Peak Limiter:** Preallocated $1024$-sample ($4\text{ ms}$) circular ring buffer with linked stereo peak detection, $1.0\text{ ms}$ attack, $60\text{ ms}$ release, and a hard $-0.2\text{ dBFS}$ ceiling ($0.9772$).
+* **True Lookahead Peak Limiter:** Preallocated $1024$-sample ($4\text{ ms}$) circular ring buffer with linked stereo peak detection, $1.0\text{ ms}$ attack, $60\text{ ms}$ release, and a hard $-0.2\text{ dBFS}$ ceiling ($0.9772$). Automatically yields when Windows Device Default Effects manage speaker limiting unless Direct Engine or fallback mode is active.
 * **Sample-Rate-Aware Smoothing:** $30\text{ ms}$ one-pole parameter smoothers eliminate clicks, pops, and zipper noise during profile switches.
-* **Zero Allocation in Audio Loop:** 100% preallocated static memory; zero `malloc`, zero heap allocations, zero locks in the real-time callback.
+* **Zero Allocation in Audio Loop:** Preallocated circular limiter buffers and fixed `512`-frame interleaved scratch buffers (`SCRATCH_CHUNK_FRAMES` in `processInterleaved`, exported via `Soniq_EffectProcessInterleaved`) ensure zero `new[]`, `malloc`, or locks on the real-time audio path.
 
-### 🧠 2. Soniq Sense Auto-Adaptation Engine
+### 🧠 2. Soniq Sense Auto-Adaptation Engine (Native 48 kHz, Zero NumPy)
 * Low-overhead background monitoring of active Windows WASAPI audio sessions and foreground processes.
-* **Intelligent Content Routing:** Automatically transitions between **FPS Gaming**, **Club Bass & EDM**, **Cinema & Dialogue**, and **Voice Meeting** presets.
+* **3 Streamlined Built-In Presets + Custom Profiles:** Ships with **Music**, **Movie**, and **Gaming** centered in the Audio dashboard (legacy `voice` / `voice_meeting` configs migrate automatically to **Movie**). Soniq Sense assigns presets across **Games**, **Music playback**, **Speech / calls**, and **Other detected audio**.
+* **Native Hz Acoustic Classifier (No 16 kHz Downsampling):** Browser audio fallback uses `LightweightDspClassifier` running directly on **native 48 kHz stereo** windows via `array('f')` and zero-copy `_AudioWindow` views (`memoryview` / `ctypes` in Direct Bridge) — eliminating NumPy and boxed Python list allocations while preserving full >5 kHz spectral detail.
 * **Developer & Productivity Whitelisting:** Process trees such as VS Code (`Code.exe`), Visual Studio (`devenv.exe`), Windows Terminal, PowerShell, and Windows Settings (`SystemSettings.exe`) are explicitly whitelisted to prevent false profile interruptions while working.
-* **Hysteresis & Anti-Flapping:** Dual-cycle debounce (600 ms) guarantees that song pauses, tab switching, or Discord pings do not trigger jarring profile fluctuations.
+* **Hysteresis & Anti-Flapping:** Dual-cycle debounce (600 ms) plus speech-in-music hysteresis guarantees that song pauses, tab switching, or brief vocal intros do not trigger jarring profile fluctuations.
 
-### 🎨 3. Enterprise Windows 11 Desktop Client
+### 🛡️ 3. OEM Audio & Windows Device Effects Coexistence
+* **Automatic Windows Device Effects Detection:** Reads Core Audio `FxProperties` (`DeviceEffectsActive`) to tell whether Windows / OEM audio APOs are actively running on the current output endpoint.
+  * When **Device Effects = ON** on speakers, Soniq Max bypasses redundant 65 Hz speaker protection and limiting to avoid double-processing.
+  * When **Device Effects = OFF** (or **Direct Engine** is active) on speakers, Soniq Max automatically engages its **65 Hz high-pass fallback** and lookahead limiter — with a one-click **External Subwoofer** bypass shown only when fallback HPF is active.
+* **Realtek OmniSound / Voice EXP Auto-Yield vs. USB Home Theater:** Distinguishes **Realtek OmniSound / Voice EXP** from non-colliding **USB-C Home Theater** APO effects. When Realtek OmniSound / Voice EXP is active (and `auto_yield_oem_effects` is enabled), Soniq Max temporarily pauses Stereo Width and Dialogue Clarity (`ClarityEnable=0`, `SpatialEnable=0`) while keeping Bass Boost and the 10-band EQ active.
+
+### 🎨 4. Enterprise Windows 11 Desktop Client & Memory Optimization
 * **Fluent Dark Roast UI:** Engineered with CustomTkinter, DWM Mica/Acrylic glass styling, and live Windows registry accent-color synchronization.
 * **10-Band Interactive Graphic Equalizer:** High-precision vertical sliders (-12 to +12 dB) with preset curves (Flat, Bass Punch, Vocal Clear, Rock V-Curve, Cinema, Gaming).
-* **Dual-Engine Architecture:** Choose between **Equalizer APO Mode** (zero latency system-wide via APO) or **Direct Soniq Engine** (pure Python ctypes pipeline streaming to physical outputs).
-* **Instant Endpoint Detection:** Real-time WASAPI notifications detect when headphones or laptop speakers are connected, dynamically engaging 65 Hz anti-rattle protection for internal cones.
-* **Global Win32 Hotkeys:** System-wide shortcuts (`Ctrl+Alt+S` master bypass, profile selectors, and night mode toggle).
+* **Dual-Engine Architecture:** Choose between **Equalizer APO Mode** (zero latency system-wide via APO) or **Direct Soniq Engine** (pure Python `ctypes` + `memoryview` pipeline streaming through `Soniq_EffectProcessInterleaved`).
+* **Low-Footprint Tray Mode:** Launching minimized (`--minimized`) defers building secondary tabs (`Equalizer`, `Soniq Sense`, `Settings`) until window restore, flushes Windows working set on tray hide, caches `psutil.sensors_battery()` checks every `10s`, and evicts PID caches incrementally.
+* **Global Win32 Hotkeys:** System-wide shortcuts (`Ctrl+Alt+B` master bypass, `Ctrl+Alt+N` night mode, `Ctrl+Alt+S` show/restore from tray, and `Ctrl+Alt+1..3` for presets `Music`, `Movie`, `Gaming`).
 
 ---
 
@@ -99,7 +107,7 @@ Engineered with the decoupled pure C++17 **SoniqAther DSP Engine** (`vst/src/Son
 │   └───────────────────────────────┬────────────────────────────────┘   │
 │                                   │                                    │
 │   ┌───────────────────────────────▼────────────────────────────────┐   │
-│   │ 3. SoniqMaxDSP.dll (Single Source of Truth 64-Bit VST 2.4)     │   │
+│   │ 3. SoniqVSTPlugin.dll (Single Source of Truth 64-Bit VST 2.4)  │   │
 │   │    ├── ① Headroom Preamp Stage (db-to-linear smooth ramping)   │   │
 │   │    ├── ② 65 Hz Subsonic Highpass (Laptop Speaker Protection)   │   │
 │   │    ├── ③ 10-Band Parametric EQ (32Hz to 16kHz Peaking Biquads) │   │
@@ -140,13 +148,13 @@ Measured on Windows 11 (64-bit) under real-time audio conditions across processi
 
 ## 🚀 Quickstart
 
-### Option 1: Standalone Portable Binary (Zero Setup)
-Download or launch the precompiled standalone executable:
+### Option 1: Portable Release (`SONIQ_MAX.zip` / `SONIQ_MAX.exe`)
+Download **`SONIQ_MAX.zip`** from the [GitHub Releases](https://github.com/Rajkumsr/Soniq-Max/releases/latest) page, extract it, and run:
 ```powershell
-.\dist\SONIQ_MAX\SONIQ_MAX.exe
+.\SONIQ_MAX\SONIQ_MAX.exe
 ```
 > [!TIP]
-> Built in `--onedir` portable folder mode with all C-extensions, OpenBLAS, and Python runtimes pre-extracted in `_internal\`. Includes bundled `SoniqMaxDSP.dll` and launches instantly without administrative rights.
+> Built in `--onedir` portable folder mode (`dist\SONIQ_MAX\`) with the Python runtime and bundled `SoniqVSTPlugin.dll` pre-extracted in `_internal\`. Launches directly without administrative rights.
 
 ### Option 2: Run from Source
 
@@ -178,27 +186,27 @@ python app_desktop.py
 ### Clean VST Single-Directive Integration
 Equalizer APO's master config file (`C:\Program Files\EqualizerAPO\config\config.txt`) includes the managed configuration:
 ```text
-# SONIQ MAX Master Controller
+# SONIQ MAX managed include
 Include: SONIQ_MAX_Config.txt
 ```
 
-When active, SONIQ MAX generates [`SONIQ_MAX_Config.txt`](file:///C:/Program%20Files/EqualizerAPO/config/SONIQ_MAX_Config.txt) dynamically without duplicate filters:
+When active, SONIQ MAX generates `SONIQ_MAX_Config.txt` dynamically without duplicate filters:
 ```text
-# SONIQ MAX profile: Bass & EDM Beast
+# SONIQ MAX profile: Movie
 # Output mode: Speakers
+# Windows Device Default Effects: Active (65 Hz speaker protection & limiter delegated to Windows)
+# OEM Effect Coexistence: Realtek OmniSound active -> Stereo Width & Dialogue Clarity yielded
 # Engine mode: Equalizer APO (VST Host Only) · Native SONIQ MAX VST Engine
-# All 10-band EQ, Preamp, Harmonic Bass, Clarity, Spatial, and Limiter processing
-# are executed exclusively inside the native 64-bit VST DSP engine.
 
 # Native VST Plugin Processing
-VSTPlugin: Library "E:\RAJ\MyProjects\Soniq Max\vst\bin\SoniqMaxDSP.dll" Bass 0.9500 Clarity 0.5000 Spatial 0.2667 Limiter 1.0 MasterGain 1.0000 Preamp -2.7 EQEnable 1.0 BassEnable 1.0 ClarityEnable 1.0 SpatialEnable 1.0 EQ32Hz +4.0 EQ64Hz +6.0 EQ125Hz +5.0 EQ250Hz +0.0 EQ500Hz -1.0 EQ1kHz +0.0 EQ2kHz +2.0 EQ4kHz +3.0 EQ8kHz +4.5 EQ16kHz +4.0 SpeakerHPF 1.0
+VSTPlugin: Library "<path-to>\SoniqVSTPlugin.dll" Bass 0.5500 Clarity 0.9000 Spatial 0.5333 Limiter 0.0 MasterGain 1.0000 Preamp -2.2 EQEnable 1.0 BassEnable 1.0 ClarityEnable 0.0 SpatialEnable 0.0 EQ32Hz -1.0 EQ64Hz +0.5 EQ125Hz +1.0 EQ250Hz -1.0 EQ500Hz +1.0 EQ1kHz +2.5 EQ2kHz +3.5 EQ4kHz +2.5 EQ8kHz +1.5 EQ16kHz +1.0 SpeakerHPF 0.0
 ```
 
 ---
 
 ## 🛠️ Building the VST from Source
 
-A precompiled 64-bit DLL is included in [`vst/bin/SoniqMaxDSP.dll`](./vst/bin/SoniqMaxDSP.dll). If you wish to build your own binaries:
+A precompiled 64-bit DLL is included in [`vst/bin/SoniqVSTPlugin.dll`](./vst/bin/SoniqVSTPlugin.dll). If you wish to build your own binaries:
 
 ### 1. Install a 64-bit C++ Toolchain
 Install the official WinLibs MinGW-w64 toolchain via WinGet:
@@ -211,7 +219,7 @@ winget install BrechtSanders.WinLibs.POSIX.UCRT
 ```cmd
 .\vst\build_vst.bat
 ```
-* Compiles directly with: `g++ -O3 -shared -std=c++17 -Isrc -o bin/SoniqMaxDSP.dll src/SoniqMaxDSP.cpp -static -static-libgcc -static-libstdc++ -Wl,--kill-at`.
+* Compiles directly with: `g++ -O3 -shared -std=c++17 -Isrc -o bin/SoniqVSTPlugin.dll src/SoniqVSTPlugin.cpp -static -static-libgcc -static-libstdc++ -Wl,--kill-at`.
 
 ---
 
@@ -219,17 +227,17 @@ winget install BrechtSanders.WinLibs.POSIX.UCRT
 
 The codebase includes automated test suites covering both native C++ DSP and Python system integration:
 
-### 1. Python Test Suite (51 Tests)
+### 1. Python Test Suite (58 Tests)
 ```powershell
 pytest tests/ -v
 ```
-* Verifies profile schema bounds, headroom calculations, APO single-directive VST generation, duplicate filtering elimination, audio feature extraction, and Soniq Sense debounce heuristics.
+* Verifies profile schema bounds, headroom calculations, APO single-directive VST generation, USB Home Theater vs. Realtek OmniSound detection & auto-yield, native 48 kHz audio feature extraction without NumPy, zero-copy `memoryview` Direct Bridge callbacks, and Soniq Sense debounce/hysteresis rules.
 
-### 2. Native C++ DSP Verification Target (25 Tests)
+### 2. Native C++ DSP Verification Target (28 Tests)
 ```powershell
 .\vst\tests\test_dsp.exe
 ```
-* Tests digital silence, harmonic synthesis, DC blocker offset, 10-band EQ peaking accuracy, headroom preamp linearity, module bypasses, lookahead limiter under $+12\text{ dB}$ overload, mid/side mono compatibility, 4 sample rates (44.1k to 96k Hz), 6 block sizes (32 to 1024), and NaN/Inf sanitization.
+* Tests digital silence, harmonic synthesis, DC blocker offset, 10-band EQ peaking accuracy, headroom preamp linearity, module bypasses, lookahead limiter under $+12\text{ dB}$ overload, mid/side mono compatibility, 4 sample rates (44.1k to 96k Hz), 6 block sizes (32 to 1024), NaN/Inf sanitization, Windows Device Effects limiter auto-fallback, and zero-allocation chunked `processInterleaved`.
 
 ---
 
@@ -238,44 +246,47 @@ pytest tests/ -v
 ```text
 Soniq-Max/
 ├── app_desktop.py            # Main GUI entry point, Win32 event loop & lifecycle
-├── constants.py              # System constants, profiles, and path resolvers
-├── export_system_apo.py      # Equalizer APO config generator (VST SSOT mode)
-├── audio_bridge.py           # Direct VST streaming engine & WASAPI bridge
-├── windows_audio.py          # Core Audio WASAPI endpoints & process heuristics
-├── audio_content.py          # Fast DSP audio content analysis & classification
-├── soniq_sense_daemon.py     # Headless background profile switcher service
+├── constants.py              # System constants, 3 core profiles, and path resolvers
+├── export_system_apo.py      # Equalizer APO config generator (VST SSOT & fallback mode)
+├── audio_bridge.py           # Direct VST streaming engine & zero-NumPy WASAPI bridge
+├── windows_audio.py          # Core Audio WASAPI endpoints, FxProperties & OEM detection
+├── audio_content.py          # Native 48 kHz DSP content classifier (array/memoryview)
+├── soniq_sense_daemon.py     # Headless background profile switcher daemon
+├── system_tray.py            # Windows system tray menu & notification integration
+├── hotkey_manager.py         # Global Win32 keyboard hotkey listener
 │
 ├── vst/                      # Native C++ VST 2.4 Psychoacoustic Engine
 │   ├── build_vst.bat         # Automated compiler detection & build script
 │   ├── src/
-│   │   ├── SoniqAther.hpp    # Pure C++ Decoupled SoniqAther DSP Engine (10-Band EQ, Limiter, Harmonics)
+│   │   ├── SoniqAther.hpp    # Pure C++17 SoniqAther DSP Engine (10-Band EQ, Limiter, Harmonics)
 │   │   ├── SoniqVSTPlugin.cpp # VST 2.4 Adapter & Direct C-ABI Exports
 │   │   └── aeffect.h         # Standard VST 2.4 C-ABI definitions
 │   ├── tests/
-│   │   ├── test_dsp.cpp      # Standalone 25-test Native C++ test harness
+│   │   ├── test_dsp.cpp      # Standalone 28-assertion Native C++ test harness
 │   │   └── test_dsp.exe      # Compiled verification binary
 │   └── bin/
-│       ├── SoniqVSTPlugin.dll # Native 64-bit VST 2.4 DSP plugin (292 KB)
-│       └── SoniqMaxDSP.dll   # Backward-compatible VST 2.4 DLL alias (292 KB)
+│       └── SoniqVSTPlugin.dll # Native 64-bit VST 2.4 DSP plugin (~278 KB)
 │
 ├── ui/                       # Modular CustomTkinter Interface Components
-│   ├── tab_audio.py          # Profiles, cards, volume and night mode
+│   ├── tab_audio.py          # Centered presets, cards, volume and night mode
 │   ├── tab_equalizer.py      # 10-band interactive parametric EQ sliders
-│   ├── tab_smart_app.py      # Soniq Sense auto-adaptation manager
-│   ├── tab_effects.py        # Direct Engine & device routing controls
-│   └── tab_settings.py       # VST controls, system startup, and hotkeys
+│   ├── tab_smart.py          # Soniq Sense auto-adaptation & listening presets
+│   ├── tab_settings.py       # VST/Direct engine controls, OEM yield, startup, hotkeys
+│   ├── dialogs.py            # Custom preset modal dialog
+│   └── fluent_effects.py     # Fluent tooltips & slider feedback helpers
 │
 ├── dist/                     # Portable Production Distribution
 │   └── SONIQ_MAX/            # Complete portable onedir application folder
 │       ├── SONIQ_MAX.exe     # Application launcher executable
-│       └── _internal/        # Python runtime & SoniqMaxDSP.dll
+│       └── _internal/        # Python runtime & bundled SoniqVSTPlugin.dll
 │
-├── tests/                    # Automated pytest test suite (51 tests)
+├── tests/                    # Automated pytest test suite (58 tests)
 │   ├── test_audio_bridge.py
 │   ├── test_audio_content.py
 │   ├── test_profile_and_apo.py
 │   └── test_soniq_sense_daemon.py
 │
+├── LICENSE                   # MIT License
 ├── SONIQ_MAX.spec            # PyInstaller production build specification
 └── requirements.txt          # Python dependency manifest
 ```
