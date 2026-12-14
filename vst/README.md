@@ -1,4 +1,4 @@
-# SONIQ MAX VST 2.4 DSP Plugin (`SoniqMaxDSP.dll`)
+# SONIQ MAX VST 2.4 DSP Plugin (`SoniqVSTPlugin.dll`)
 
 A dedicated 64-bit real-time VST 2.4 digital signal processing plugin designed for **Equalizer APO**.
 
@@ -22,12 +22,12 @@ A dedicated 64-bit real-time VST 2.4 digital signal processing plugin designed f
    cd e:\RAJ\MyProjects\Soniq Max\vst
    build_vst.bat
    ```
-3. The script compiles `bin\SoniqMaxDSP.dll` and installs it to `C:\Program Files\EqualizerAPO\VSTPlugins\SoniqMaxDSP.dll`.
+3. The script compiles `bin\SoniqVSTPlugin.dll` and installs it to `C:\Program Files\EqualizerAPO\VSTPlugins\SoniqVSTPlugin.dll`.
 
 ## Equalizer APO Integration
 
 In `config.txt` or `SONIQ_MAX_Config.txt`:
 ```text
-VSTPlugin: Library "VSTPlugins\SoniqMaxDSP.dll"
+VSTPlugin: Library "VSTPlugins\SoniqVSTPlugin.dll"
 ```
 

@@ -9,7 +9,6 @@ echo.
 cd /d "%~dp0"
 set SRC=src\SoniqVSTPlugin.cpp
 set OUT=bin\SoniqVSTPlugin.dll
-set LEGACY_OUT=bin\SoniqMaxDSP.dll
 set APO_VST_DIR=C:\Program Files\EqualizerAPO\VSTPlugins
 
 if not exist bin mkdir bin
@@ -80,7 +79,7 @@ for %%M in (
 
 echo [ERROR] No C++ compiler found.
 echo.
-echo To build SoniqMaxDSP.dll, please install either:
+echo To build SoniqVSTPlugin.dll, please install either:
 echo   1. WinLibs MinGW-w64 [run: winget install BrechtSanders.WinLibs.POSIX.UCRT]
 echo   2. Visual Studio Community [with C++ Desktop development workload]
 echo.
@@ -89,19 +88,19 @@ exit /b 1
 
 :COMPILE_MSVC
 echo [FOUND] Microsoft Visual C++ Compiler [cl.exe]
-echo Compiling SoniqMaxDSP.dll [64-bit]...
+echo Compiling SoniqVSTPlugin.dll [64-bit]...
 cl.exe /LD /O2 /EHsc /std:c++17 /Isrc /Fe:"%OUT%" "%SRC%"
 goto :INSTALL
 
 :COMPILE_GCC
 echo [FOUND] GNU C++ Compiler [g++]
-echo Compiling SoniqMaxDSP.dll [64-bit]...
+echo Compiling SoniqVSTPlugin.dll [64-bit]...
 g++ -O3 -shared -std=c++17 -Isrc -o "%OUT%" "%SRC%" -static -static-libgcc -static-libstdc++ -Wl,--kill-at
 goto :INSTALL
 
 :COMPILE_CLANG
 echo [FOUND] LLVM Clang++
-echo Compiling SoniqMaxDSP.dll [64-bit]...
+echo Compiling SoniqVSTPlugin.dll [64-bit]...
 clang++ -O3 -shared -std=c++17 -Isrc -o "%OUT%" "%SRC%"
 goto :INSTALL
 
@@ -113,15 +112,12 @@ if exist "%OUT%" (
     echo   Location: %~dp0%OUT%
     echo ===================================================
     echo.
-    copy /y "%OUT%" "%LEGACY_OUT%" >nul 2>&1
     if exist "%APO_VST_DIR%" (
         echo Deploying to Equalizer APO VSTPlugins folder...
         copy /y "%OUT%" "%APO_VST_DIR%\SoniqVSTPlugin.dll" >nul 2>&1
-        copy /y "%OUT%" "%APO_VST_DIR%\SoniqMaxDSP.dll" >nul 2>&1
         if !errorlevel! equ 0 (
             echo [INSTALLED] Successfully copied to:
             echo   %APO_VST_DIR%\SoniqVSTPlugin.dll
-            echo   %APO_VST_DIR%\SoniqMaxDSP.dll
         ) else (
             echo [NOTICE] Direct copy to C:\Program Files requires Administrator privileges.
             echo SONIQ MAX will automatically load the plugin from your local build:

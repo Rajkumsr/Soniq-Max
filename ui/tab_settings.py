@@ -80,7 +80,7 @@ class SettingsTab(ctk.CTkFrame):
         ctk.CTkLabel(
             self.box_direct,
             text=(
-                "• Intercepts Windows audio in RAM and processes samples through SoniqMaxDSP.dll\n"
+                "• Intercepts Windows audio in RAM and processes samples through SoniqVSTPlugin.dll\n"
                 "• Bypasses Equalizer APO with no driver installation or config file writes\n"
                 "• Includes sub-harmonic bass, 2.9 kHz vocal presence, spatial width, and 4 ms peak limiting"
             ),
@@ -117,7 +117,7 @@ class SettingsTab(ctk.CTkFrame):
 
         self.vst_status_lbl = ctk.CTkLabel(
             vst_toggle_row,
-            text="Active (SoniqMaxDSP.dll)",
+            text="Active (SoniqVSTPlugin.dll)",
             font=ctk.CTkFont(family="Consolas", size=11),
             text_color=THEME["accent_green"],
         )
@@ -154,7 +154,7 @@ class SettingsTab(ctk.CTkFrame):
             command=self.controller.build_vst_plugin,
         )
         self.btn_compile_vst.pack(side="left", padx=(0, 8))
-        FluentTooltip(self.btn_compile_vst, title="Build VST plugin", text="Compiles SoniqMaxDSP.dll via vst/build_vst.bat")
+        FluentTooltip(self.btn_compile_vst, title="Build VST plugin", text="Compiles SoniqVSTPlugin.dll via vst/build_vst.bat")
 
         btn_sound_cpl_direct = ctk.CTkButton(
             direct_btns,
@@ -185,7 +185,7 @@ class SettingsTab(ctk.CTkFrame):
             self.box_apo,
             text=(
                 f"• System audio driver: Equalizer APO ({APO_DEFAULT_PATH})\n"
-                "• Native DSP engine: SoniqMaxDSP.dll loaded directly inside Windows audio pipeline\n"
+                "• Native DSP engine: SoniqVSTPlugin.dll loaded directly inside Windows audio pipeline\n"
                 "• Zero virtual cables required; works system-wide across apps and games"
             ),
             font=ctk.CTkFont(family="Segoe UI", size=11),
@@ -213,7 +213,7 @@ class SettingsTab(ctk.CTkFrame):
 
         self.vst_status_lbl_apo = ctk.CTkLabel(
             vst_apo_row,
-            text="Active (SoniqMaxDSP.dll)",
+            text="Active (SoniqVSTPlugin.dll)",
             font=ctk.CTkFont(family="Consolas", size=11),
             text_color=THEME["accent_green"],
         )
@@ -383,7 +383,7 @@ class SettingsTab(ctk.CTkFrame):
         adv_details = (
             f"• APO primary file: {APO_DEFAULT_PATH}\n"
             "• Local fallback config: SONIQ_APO_Config.txt\n"
-            "• VST binary: vst/bin/SoniqMaxDSP.dll (x64 C++17)\n"
+            "• VST binary: vst/bin/SoniqVSTPlugin.dll (x64 C++17)\n"
             "• Processing rate: WASAPI 48 kHz stereo\n"
             "• DWM accent hook: HKCU\\Software\\Microsoft\\Windows\\DWM\\AccentColor\n"
             "• Pipeline modes: Equalizer APO or Direct Soniq Engine"
@@ -506,7 +506,7 @@ class SettingsTab(ctk.CTkFrame):
         use_vst = getattr(self.controller, "use_vst", True)
 
         status_text = (
-            "Active (SoniqMaxDSP.dll)" if (installed and use_vst) else (
+            "Active (SoniqVSTPlugin.dll)" if (installed and use_vst) else (
                 "Bypassed (APO filters mode)" if installed else "Source ready (vst/src)"
             )
         )
@@ -549,7 +549,7 @@ class SettingsTab(ctk.CTkFrame):
             f"• Equalizer APO hook: {eq_hook}\n"
             f"• Endpoint driver FX: {fx_label}\n"
             f"• Realtek OmniSound / Voice EXP: {omni_status}\n"
-            "• VST binary: vst/bin/SoniqMaxDSP.dll (x64 C++17)\n"
+            "• VST binary: vst/bin/SoniqVSTPlugin.dll (x64 C++17)\n"
             "• Processing rate: WASAPI 48 kHz stereo\n"
             "• DWM accent hook: HKCU\\Software\\Microsoft\\Windows\\DWM\\AccentColor"
         )

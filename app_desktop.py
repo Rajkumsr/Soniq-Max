@@ -30,9 +30,8 @@ from audio_content import AudioContentMonitor
 from constants import (
     THEME, DEFAULT_PROFILES, CONFIG_FILE, CUSTOM_PRESETS_FILE, APO_DEFAULT_PATH,
     APO_VST_PLUGIN_PATH, APO_VST_PLUGIN_NAME, LOCAL_VST_PLUGIN_PATH,
-    LEGACY_APO_VST_PLUGIN_NAME, LEGACY_APO_VST_PLUGIN_PATH, LEGACY_LOCAL_VST_PLUGIN_PATH,
     DEFAULT_SENSE_PROFILE_ASSIGNMENTS, SENSE_LOCAL_MUSIC_PROCESSES, SENSE_VOICE_PROCESSES, get_asset_dir,
-    get_base_dir, resolve_sense_profile,
+    get_base_dir, get_user_data_dir, resolve_sense_profile,
     should_classify_browser_audio, validate_profile_data, LEGACY_PROFILE_KEY_MAP
 )
 from windows_audio import (
@@ -961,7 +960,7 @@ class SoniqDesktopApp(ctk.CTk):
                 device_effects_active=is_dev_fx,
             )
 
-        local_cfg = os.path.join(get_base_dir(), "SONIQ_APO_Config.txt")
+        local_cfg = os.path.join(get_user_data_dir(), "SONIQ_APO_Config.txt")
         local_error = None
         applied_successfully = False
         try:
@@ -1225,36 +1224,34 @@ class SoniqDesktopApp(ctk.CTk):
 
     def get_active_vst_path(self):
         """Returns relative APO path if in VSTPlugins folder, or absolute path to local build."""
-        for local_p, apo_p, name in [
-            (LOCAL_VST_PLUGIN_PATH, APO_VST_PLUGIN_PATH, APO_VST_PLUGIN_NAME),
-            (LEGACY_LOCAL_VST_PLUGIN_PATH, LEGACY_APO_VST_PLUGIN_PATH, LEGACY_APO_VST_PLUGIN_NAME)
-        ]:
-            if os.path.isfile(local_p):
-                if os.path.isfile(apo_p):
-                    try:
-                        local_size = os.path.getsize(local_p)
-                        apo_size = os.path.getsize(apo_p)
-                        local_mtime = os.path.getmtime(local_p)
-                        apo_mtime = os.path.getmtime(apo_p)
-                        if local_mtime > apo_mtime + 2.0 or local_size != apo_size:
-                            return os.path.abspath(local_p)
-                    except Exception:
-                        pass
-                    return f"VSTPlugins\\{name}"
-                return os.path.abspath(local_p)
+        local_p = LOCAL_VST_PLUGIN_PATH
+        apo_p = APO_VST_PLUGIN_PATH
+        name = APO_VST_PLUGIN_NAME
+        if os.path.isfile(local_p):
             if os.path.isfile(apo_p):
+                try:
+                    local_size = os.path.getsize(local_p)
+                    apo_size = os.path.getsize(apo_p)
+                    local_mtime = os.path.getmtime(local_p)
+                    apo_mtime = os.path.getmtime(apo_p)
+                    if local_mtime > apo_mtime + 2.0 or local_size != apo_size:
+                        return os.path.abspath(local_p)
+                except Exception:
+                    pass
                 return f"VSTPlugins\\{name}"
+            return os.path.abspath(local_p)
+        if os.path.isfile(apo_p):
+            return f"VSTPlugins\\{name}"
 
-        for name in (APO_VST_PLUGIN_NAME, LEGACY_APO_VST_PLUGIN_NAME):
-            internal_vst = os.path.abspath(os.path.join(get_asset_dir(), "vst", "bin", name))
-            if os.path.isfile(internal_vst):
-                return internal_vst
-            parent_vst = os.path.abspath(os.path.join(get_base_dir(), "..", "vst", "bin", name))
-            if os.path.isfile(parent_vst):
-                return parent_vst
-            root_vst = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "vst", "bin", name))
-            if os.path.isfile(root_vst):
-                return root_vst
+        internal_vst = os.path.abspath(os.path.join(get_asset_dir(), "vst", "bin", name))
+        if os.path.isfile(internal_vst):
+            return internal_vst
+        parent_vst = os.path.abspath(os.path.join(get_base_dir(), "..", "vst", "bin", name))
+        if os.path.isfile(parent_vst):
+            return parent_vst
+        root_vst = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "vst", "bin", name))
+        if os.path.isfile(root_vst):
+            return root_vst
         return None
 
     def is_vst_installed(self):

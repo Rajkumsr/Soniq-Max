@@ -8,8 +8,6 @@ if os.path.isfile('custom_category_map.csv'):
     datas.append(('custom_category_map.csv', '.'))
 if os.path.isfile('vst/bin/SoniqVSTPlugin.dll'):
     datas.append(('vst/bin/SoniqVSTPlugin.dll', 'vst/bin'))
-if os.path.isfile('vst/bin/SoniqMaxDSP.dll'):
-    datas.append(('vst/bin/SoniqMaxDSP.dll', 'vst/bin'))
 
 binaries = []
 hiddenimports = []
@@ -26,11 +24,14 @@ datas += tmp_ret[0]; binaries += tmp_ret[1]; hiddenimports += tmp_ret[2]
 tmp_ret = collect_all('sounddevice')
 datas += tmp_ret[0]; binaries += tmp_ret[1]; hiddenimports += tmp_ret[2]
 tmp_ret = collect_all('numpy')
-datas += [d for d in tmp_ret[0] if '\\tests\\' not in d[0] and '/tests/' not in d[0]]
+datas += [
+    d for d in tmp_ret[0]
+    if '\\tests\\' not in d[0] and '/tests/' not in d[0] and not d[0].endswith('conftest.py')
+]
 binaries += tmp_ret[1]
 hiddenimports += [
     m for m in tmp_ret[2]
-    if not m.startswith(('numpy.testing', 'numpy.tests', 'numpy.f2py', 'numpy.distutils'))
+    if not m.startswith(('numpy.testing', 'numpy.tests', 'numpy.f2py', 'numpy.distutils', 'numpy.conftest'))
     and '.tests' not in m
 ]
 hiddenimports += ['audio_bridge']

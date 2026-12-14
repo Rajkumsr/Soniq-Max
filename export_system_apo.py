@@ -5,7 +5,7 @@ SONIQ MAX writes its filters to a separate managed file and includes that file
 from Equalizer APO's main config, preserving existing user configuration.
 
 VST-Centric Architecture:
-- VST Mode: The native C++ VST engine (SoniqMaxDSP.dll) owns ALL audio processing:
+- VST Mode: The native C++ VST engine (SoniqVSTPlugin.dll) owns ALL audio processing:
   10-band EQ, Preamp, Harmonic Bass Exciter, Vocal Clarity, Spatializer, and Lookahead Limiter.
   Zero duplicate filters or preamps are emitted into Equalizer APO.
 - APO-Only Mode: Safe fallback when VST is disabled or missing; uses static biquads & software preamp.
@@ -173,7 +173,7 @@ def generate_apo_config(
 ):
     """
     Generate Equalizer APO configuration.
-    In VST Mode: SoniqMaxDSP.dll is the Single Source of Truth for all audio processing.
+    In VST Mode: SoniqVSTPlugin.dll is the Single Source of Truth for all audio processing.
     Zero duplicate EQ, Preamp, or Filter directives are emitted in APO.
     In APO-Only Mode: Emits static biquad filters and preamp as fallback.
     """

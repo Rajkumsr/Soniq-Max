@@ -38,9 +38,9 @@ def test_find_physical_output():
 
 
 def test_vst_engine_loading_and_processing_pure_math():
-    dll_path = os.path.join(os.path.dirname(__file__), "..", "vst", "bin", "SoniqMaxDSP.dll")
+    dll_path = os.path.join(os.path.dirname(__file__), "..", "vst", "bin", "SoniqVSTPlugin.dll")
     if not os.path.isfile(dll_path):
-        pytest.skip("SoniqMaxDSP.dll not found in vst/bin/")
+        pytest.skip("SoniqVSTPlugin.dll not found in vst/bin/")
 
     engine = VstDirectEngine(dll_path, sample_rate=48000, max_block_size=1024)
     assert engine.plugin is not None
@@ -98,9 +98,9 @@ def test_audio_bridge_profile_update():
 
 
 def test_vst_eq_and_preamp_parameters():
-    dll_path = os.path.join(os.path.dirname(__file__), "..", "vst", "bin", "SoniqMaxDSP.dll")
+    dll_path = os.path.join(os.path.dirname(__file__), "..", "vst", "bin", "SoniqVSTPlugin.dll")
     if not os.path.isfile(dll_path):
-        pytest.skip("SoniqMaxDSP.dll not found in vst/bin/")
+        pytest.skip("SoniqVSTPlugin.dll not found in vst/bin/")
 
     engine = VstDirectEngine(dll_path, sample_rate=48000, max_block_size=1024)
     engine.set_param(PARAM_PREAMP, -3.5)
@@ -121,7 +121,7 @@ def test_audio_callback_zero_numpy_interleaved_buffers():
     from array import array
     bridge = AudioBridge()
     if bridge.vst_engine is None:
-        pytest.skip("SoniqMaxDSP.dll not available")
+        pytest.skip("SoniqVSTPlugin.dll not available")
 
     frames = 256
     in_arr = array("f", [0.25 * math.sin(2.0 * math.pi * 100.0 * (i // 2) / 48000.0) for i in range(frames * 2)])

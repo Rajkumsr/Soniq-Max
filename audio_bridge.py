@@ -1,6 +1,6 @@
 """
 SONIQ MAX — Real-Time System Audio Bridge & Direct VST Pipeline.
-Enables system-wide audio processing via SoniqMaxDSP.dll without Equalizer APO.
+Enables system-wide audio processing via SoniqVSTPlugin.dll without Equalizer APO.
 
 Routes audio captured from Windows (Virtual Audio Cable / loopback) through
 our native C++ VST DSP engine, and streams directly to physical speakers or headphones.
@@ -30,7 +30,7 @@ effSetBlockSize = 11
 effGetParamName = 8
 effGetEffectName = 45
 
-# SoniqMaxDSP Parameter Indices (Single Source of Truth)
+# SoniqVSTPlugin Parameter Indices (Single Source of Truth)
 PARAM_BASS_BOOST = 0     # 0.0 - 1.0 (Harmonic Bass Exciter)
 PARAM_CLARITY = 1        # 0.0 - 1.0 (Vocal Formant Clarity)
 PARAM_SPATIAL = 2        # 0.0 - 1.0 (3D Spatializer)
@@ -152,7 +152,7 @@ class VstDirectEngine:
 
     def _load_plugin(self):
         if not os.path.isfile(self.dll_path):
-            raise FileNotFoundError(f"SoniqMaxDSP.dll not found at: {self.dll_path}")
+            raise FileNotFoundError(f"SoniqVSTPlugin.dll not found at: {self.dll_path}")
 
         dll_dir = os.path.dirname(self.dll_path)
         if hasattr(os, "add_dll_directory") and os.path.exists(dll_dir):
@@ -266,11 +266,9 @@ class AudioBridge:
     def _find_vst_dll(self) -> str:
         candidates = [
             os.path.join(os.path.dirname(__file__), "vst", "bin", "SoniqVSTPlugin.dll"),
-            os.path.join(os.path.dirname(__file__), "vst", "bin", "SoniqMaxDSP.dll"),
+            os.path.join(os.path.dirname(__file__), "_internal", "vst", "bin", "SoniqVSTPlugin.dll"),
             r"C:\Program Files\EqualizerAPO\VSTPlugins\SoniqVSTPlugin.dll",
-            r"C:\Program Files\EqualizerAPO\VSTPlugins\SoniqMaxDSP.dll",
             os.path.join(os.path.dirname(__file__), "SoniqVSTPlugin.dll"),
-            os.path.join(os.path.dirname(__file__), "SoniqMaxDSP.dll"),
         ]
         for p in candidates:
             if os.path.isfile(p):

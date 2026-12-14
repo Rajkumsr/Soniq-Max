@@ -226,17 +226,17 @@ class ApoConfigTests(unittest.TestCase):
             0.5,
             1.2,
             2.0,
-            vst_plugins=["VSTPlugins\\SoniqMaxDSP.dll"]
+            vst_plugins=["VSTPlugins\\SoniqVSTPlugin.dll"]
         )
         self.assertIn("# Native VST Plugin Processing", config)
-        self.assertIn('VSTPlugin: Library "VSTPlugins\\SoniqMaxDSP.dll"', config)
+        self.assertIn('VSTPlugin: Library "VSTPlugins\\SoniqVSTPlugin.dll"', config)
         self.assertIn("Bass 0.5000", config)
         self.assertIn("Clarity 0.5000", config)
         self.assertIn("Limiter 1.0", config)
         self.assertIn("DeviceEffectsActive 1.0", config)
 
     def test_vst_mode_eliminates_duplicate_processing(self):
-        # In VST mode, SoniqMaxDSP owns all 10-band EQ, Preamp, bass, clarity, and spatial processing.
+        # In VST mode, SoniqVSTPlugin owns all 10-band EQ, Preamp, bass, clarity, and spatial processing.
         # All duplicate APO filters and preamps must be completely omitted to prevent double-filtering!
         config = generate_apo_config(
             "VST Mode No Duplication",
@@ -245,7 +245,7 @@ class ApoConfigTests(unittest.TestCase):
             clarity=0.85,
             spatial_width=1.65,
             volume_boost_db=4.0,
-            vst_plugins=["VSTPlugins\\SoniqMaxDSP.dll"]
+            vst_plugins=["VSTPlugins\\SoniqVSTPlugin.dll"]
         )
         # Duplicate EQ, Preamp, and HP filters MUST NOT be present in APO
         self.assertNotIn("Filter: ON PK", config)
@@ -253,7 +253,7 @@ class ApoConfigTests(unittest.TestCase):
         self.assertNotIn("Filter: ON HP", config)
 
         # VST directive MUST be present with complete parameter set
-        self.assertIn('VSTPlugin: Library "VSTPlugins\\SoniqMaxDSP.dll"', config)
+        self.assertIn('VSTPlugin: Library "VSTPlugins\\SoniqVSTPlugin.dll"', config)
         self.assertIn("Bass 0.7500", config)
         self.assertIn("Clarity 0.8500", config)
         self.assertIn("EQ32Hz +2.0", config)
@@ -409,6 +409,26 @@ class ApoConfigTests(unittest.TestCase):
         self.assertIn("ClarityEnable 0.0", cfg)
         self.assertIn("SpatialEnable 0.0", cfg)
         self.assertIn("EQEnable 1.0", cfg)
+
+    def test_user_data_dir_falls_back_to_localappdata_when_frozen_in_program_files(self):
+        import sys
+        from unittest.mock import patch
+        from constants import get_user_data_dir
+
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            pf_dir = os.path.join(tmp_dir, "Program Files", "SONIQ MAX PRO")
+            local_dir = os.path.join(tmp_dir, "LocalAppData")
+            portable_dir = os.path.join(tmp_dir, "Portable")
+            os.makedirs(pf_dir, exist_ok=True)
+            os.makedirs(local_dir, exist_ok=True)
+            os.makedirs(portable_dir, exist_ok=True)
+
+            with patch.object(sys, "frozen", True, create=True), \
+                 patch.dict(os.environ, {"ProgramFiles": os.path.join(tmp_dir, "Program Files"), "LOCALAPPDATA": local_dir}, clear=False):
+                with patch.object(sys, "executable", os.path.join(pf_dir, "SONIQ_MAX.exe")):
+                    self.assertEqual(get_user_data_dir(), os.path.join(local_dir, "SONIQ_MAX"))
+                with patch.object(sys, "executable", os.path.join(portable_dir, "SONIQ_MAX.exe")):
+                    self.assertEqual(get_user_data_dir(), portable_dir)
 
 
 if __name__ == "__main__":

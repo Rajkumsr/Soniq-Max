@@ -5,6 +5,7 @@ Developed by Rajkumar Patil.
 import os
 import sys
 import math
+import tempfile
 import colorsys
 
 # Branding & Metadata
@@ -27,9 +28,50 @@ def get_asset_dir():
         return getattr(sys, '_MEIPASS', os.path.dirname(sys.executable))
     return os.path.dirname(os.path.abspath(__file__))
 
+def _is_writable_dir(path):
+    """Returns True if the current process can create files inside `path`."""
+    try:
+        fd, test_path = tempfile.mkstemp(prefix=".soniq-w-", suffix=".tmp", dir=path)
+        os.close(fd)
+        os.unlink(test_path)
+        return True
+    except OSError:
+        return False
+
+def get_user_data_dir():
+    """Returns a writable directory for user presets and active configuration.
+
+    Keeps source/portable folders unchanged when writable, and routes installed
+    Program Files runs to %LOCALAPPDATA%\\SONIQ_MAX so non-admin saves work.
+    """
+    base_dir = get_base_dir()
+    if not getattr(sys, "frozen", False):
+        return base_dir
+
+    norm_base = os.path.normcase(os.path.abspath(base_dir))
+    program_dirs = (
+        os.environ.get("ProgramFiles"),
+        os.environ.get("ProgramFiles(x86)"),
+        os.environ.get("ProgramW6432"),
+    )
+    in_program_files = any(
+        p and norm_base.startswith(os.path.normcase(os.path.abspath(p)) + os.sep)
+        for p in program_dirs
+    )
+    if not in_program_files and _is_writable_dir(base_dir):
+        return base_dir
+
+    data_dir = os.path.join(
+        os.environ.get("LOCALAPPDATA", os.path.expanduser("~")),
+        "SONIQ_MAX",
+    )
+    os.makedirs(data_dir, exist_ok=True)
+    return data_dir
+
 # File Paths
-CONFIG_FILE = os.path.join(get_base_dir(), "active_profile.json")
-CUSTOM_PRESETS_FILE = os.path.join(get_base_dir(), "custom_presets.json")
+USER_DATA_DIR = get_user_data_dir()
+CONFIG_FILE = os.path.join(USER_DATA_DIR, "active_profile.json")
+CUSTOM_PRESETS_FILE = os.path.join(USER_DATA_DIR, "custom_presets.json")
 APO_DEFAULT_PATH = os.environ.get(
     "SONIQ_MAX_APO_CONFIG_PATH",
     r"C:\Program Files\EqualizerAPO\config\config.txt"
@@ -39,11 +81,8 @@ APO_VST_DIR = os.environ.get(
     r"C:\Program Files\EqualizerAPO\VSTPlugins"
 )
 APO_VST_PLUGIN_NAME = "SoniqVSTPlugin.dll"
-LEGACY_APO_VST_PLUGIN_NAME = "SoniqMaxDSP.dll"
 APO_VST_PLUGIN_PATH = os.path.join(APO_VST_DIR, APO_VST_PLUGIN_NAME)
 LOCAL_VST_PLUGIN_PATH = os.path.join(get_base_dir(), "vst", "bin", APO_VST_PLUGIN_NAME)
-LEGACY_APO_VST_PLUGIN_PATH = os.path.join(APO_VST_DIR, LEGACY_APO_VST_PLUGIN_NAME)
-LEGACY_LOCAL_VST_PLUGIN_PATH = os.path.join(get_base_dir(), "vst", "bin", LEGACY_APO_VST_PLUGIN_NAME)
 
 try:
     import winreg
