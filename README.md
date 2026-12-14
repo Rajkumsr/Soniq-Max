@@ -10,7 +10,7 @@
 [![Python: 3.10+](https://img.shields.io/badge/python-3.10%2B-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org/)
 [![C++: 17](https://img.shields.io/badge/C%2B%2B-17-00599C?style=for-the-badge&logo=c%2B%2B&logoColor=white)](https://isocpp.org/)
 [![VST: 2.4 (64-bit)](https://img.shields.io/badge/VST-2.4%20(x64)-FF6F00?style=for-the-badge)](https://equalizerapo.com/)
-[![Python Tests: 58 Passing](https://img.shields.io/badge/pytest-58%20passed-2EA44F?style=for-the-badge&logo=pytest&logoColor=white)](https://pytest.org/)
+[![Python Tests: 59 Passing](https://img.shields.io/badge/pytest-59%20passed-2EA44F?style=for-the-badge&logo=pytest&logoColor=white)](https://pytest.org/)
 [![Native C++ Tests: 28 Passing](https://img.shields.io/badge/native%20tests-28%20passed-0078D6?style=for-the-badge)](https://github.com/Rajkumsr/Soniq-Max)
 [![Release: v2.5.0](https://img.shields.io/badge/release-v2.5.0-0078D6?style=for-the-badge&logo=github)](https://github.com/Rajkumsr/Soniq-Max/releases/latest)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue?style=for-the-badge)](LICENSE)
@@ -148,13 +148,14 @@ Measured on Windows 11 (64-bit) under real-time audio conditions across processi
 
 ## 🚀 Quickstart
 
-### Option 1: Portable Release (`SONIQ_MAX.zip` / `SONIQ_MAX.exe`)
-Download **`SONIQ_MAX.zip`** from the [GitHub Releases](https://github.com/Rajkumsr/Soniq-Max/releases/latest) page, extract it, and run:
-```powershell
-.\SONIQ_MAX\SONIQ_MAX.exe
-```
+### Option 1: Windows Installer (`SONIQ_MAX_Setup_v2.5.0.exe`)
+Download **`SONIQ_MAX_Setup_v2.5.0.exe`** from [GitHub Releases](https://github.com/Rajkumsr/Soniq-Max/releases/latest) and run the installer:
+* Installs **SONIQ MAX PRO** system-wide to `C:\Program Files\SONIQ MAX PRO` with Start Menu and optional Desktop / startup shortcuts.
+* Automatically deploys `SoniqVSTPlugin.dll` to `C:\Program Files\EqualizerAPO\VSTPlugins\` if Equalizer APO is installed (and also works standalone via Direct Soniq Engine).
+* Stores your presets, active settings, and local config cleanly in `%LOCALAPPDATA%\SONIQ_MAX\` so non-admin updates save without UAC prompts.
+
 > [!TIP]
-> Built in `--onedir` portable folder mode (`dist\SONIQ_MAX\`) with the Python runtime and bundled `SoniqVSTPlugin.dll` pre-extracted in `_internal\`. Launches directly without administrative rights.
+> Portable `--onedir` builds (`dist\SONIQ_MAX\SONIQ_MAX.exe`) keep reading and saving configuration inside their own writable folder automatically.
 
 ### Option 2: Run from Source
 
@@ -227,7 +228,7 @@ winget install BrechtSanders.WinLibs.POSIX.UCRT
 
 The codebase includes automated test suites covering both native C++ DSP and Python system integration:
 
-### 1. Python Test Suite (58 Tests)
+### 1. Python Test Suite (59 Tests)
 ```powershell
 pytest tests/ -v
 ```
@@ -280,7 +281,10 @@ Soniq-Max/
 │       ├── SONIQ_MAX.exe     # Application launcher executable
 │       └── _internal/        # Python runtime & bundled SoniqVSTPlugin.dll
 │
-├── tests/                    # Automated pytest test suite (58 tests)
+├── installer/                # Inno Setup 6 Windows Installer
+│   └── SONIQ_MAX_Setup.iss   # System-wide installer script (VST deployment & AppData config)
+│
+├── tests/                    # Automated pytest test suite (59 tests)
 │   ├── test_audio_bridge.py
 │   ├── test_audio_content.py
 │   ├── test_profile_and_apo.py
