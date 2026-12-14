@@ -6,7 +6,7 @@ and application info.
 """
 import webbrowser
 import customtkinter as ctk
-from constants import THEME, APO_DEFAULT_PATH, APP_GITHUB_URL, APP_ORGANIZATION
+from constants import THEME, APO_DEFAULT_PATH, APP_GITHUB_URL, APP_ORGANIZATION, APP_VERSION
 from ui.fluent_effects import CollapsibleSection, FluentTooltip
 
 
@@ -443,14 +443,14 @@ class SettingsTab(ctk.CTkFrame):
 
         ctk.CTkLabel(
             about_top,
-            text=f"SONIQ MAX PRO · {APP_ORGANIZATION}",
+            text=f"SONIQ MAX PRO v{APP_VERSION} · {APP_ORGANIZATION}",
             font=ctk.CTkFont(family="Segoe UI", size=12, weight="bold"),
             text_color=THEME["text_main"],
         ).pack(side="left")
 
         btn_github = ctk.CTkButton(
             about_top,
-            text="GitHub (Rajkumar Patil)",
+            text="GitHub",
             font=ctk.CTkFont(family="Segoe UI", size=11),
             fg_color=THEME["pill_bg"],
             text_color=THEME["text_dim"],
@@ -459,9 +459,30 @@ class SettingsTab(ctk.CTkFrame):
             border_color=THEME["pill_border"],
             corner_radius=8,
             height=28,
+            width=76,
             command=lambda: webbrowser.open(APP_GITHUB_URL),
         )
-        btn_github.pack(side="right")
+        btn_github.pack(side="right", padx=(8, 0))
+
+        self.btn_check_updates = ctk.CTkButton(
+            about_top,
+            text="Check for updates",
+            font=ctk.CTkFont(family="Segoe UI", size=11),
+            fg_color=THEME["btn_secondary"],
+            text_color=THEME["text_main"],
+            hover_color=THEME["btn_secondary_hover"],
+            border_width=1,
+            border_color=THEME["pill_border"],
+            corner_radius=8,
+            height=28,
+            command=self.controller.check_for_updates,
+        )
+        self.btn_check_updates.pack(side="right")
+        FluentTooltip(
+            self.btn_check_updates,
+            title="GitHub Releases updater",
+            text="Checks GitHub Releases only when clicked (never connects automatically)",
+        )
 
         ctk.CTkLabel(
             about_box,
@@ -470,6 +491,30 @@ class SettingsTab(ctk.CTkFrame):
             text_color=THEME["text_dim"],
             justify="left",
         ).pack(anchor="w", pady=(4, 0))
+
+        update_row = ctk.CTkFrame(about_box, fg_color="transparent")
+        update_row.pack(fill="x", pady=(6, 0))
+
+        self.lbl_update_status = ctk.CTkLabel(
+            update_row,
+            text="Updates: offline until you click Check for updates",
+            font=ctk.CTkFont(family="Consolas", size=10),
+            text_color=THEME["text_subtle"],
+            anchor="w",
+        )
+        self.lbl_update_status.pack(side="left", fill="x", expand=True)
+
+        self.btn_install_update = ctk.CTkButton(
+            update_row,
+            text="Download & install",
+            font=ctk.CTkFont(family="Segoe UI", size=11, weight="bold"),
+            fg_color=THEME["btn_primary"],
+            text_color=THEME["accent_fg"],
+            hover_color=THEME["btn_primary_hover"],
+            corner_radius=8,
+            height=28,
+            command=self.controller.install_available_update,
+        )
 
         self.update_engine_ui()
 
@@ -554,6 +599,25 @@ class SettingsTab(ctk.CTkFrame):
             "• DWM accent hook: HKCU\\Software\\Microsoft\\Windows\\DWM\\AccentColor"
         )
         self.lbl_adv.configure(text=adv_details)
+
+    def set_update_state(self, message, color=None, show_install=False, install_text="Download & install", busy=False):
+        """Update the Settings About/Updater status row safely."""
+        if hasattr(self, "lbl_update_status"):
+            self.lbl_update_status.configure(
+                text=message,
+                text_color=color or THEME["text_subtle"],
+            )
+        if hasattr(self, "btn_check_updates"):
+            self.btn_check_updates.configure(state="disabled" if busy else "normal")
+        if hasattr(self, "btn_install_update"):
+            if show_install:
+                self.btn_install_update.configure(
+                    text=install_text,
+                    state="disabled" if busy else "normal",
+                )
+                self.btn_install_update.pack(side="right", padx=(8, 0))
+            else:
+                self.btn_install_update.pack_forget()
 
     def animate_staggered_entrance(self):
         """No-op to keep tab transitions steady without layout reflow flicker."""

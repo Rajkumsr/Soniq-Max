@@ -344,6 +344,21 @@ class ApoConfigTests(unittest.TestCase):
         self.assertIn("Windows Device Default Effects: Disabled (Auto-Fallback Limiter & 65Hz HPF Engaged)", cfg_off)
         self.assertIn("Filter: ON HP Fc 65 Hz", cfg_off)
 
+        # Case C: Headphones with Device Default Effects = OFF (limiter only, 65 Hz HPF stays off)
+        cfg_hp_off = generate_apo_config(
+            "Headphone Fallback",
+            [0.0] * 10,
+            bass_boost=0.5,
+            clarity=0.5,
+            spatial_width=1.2,
+            volume_boost_db=3.0,
+            is_headphone=True,
+            device_effects_active=False,
+            vst_plugins=["VSTPlugins\\SoniqVSTPlugin.dll"],
+        )
+        self.assertIn("Windows Device Default Effects: Disabled (Auto-Fallback Limiter Engaged; 65Hz HPF Off)", cfg_hp_off)
+        self.assertIn("SpeakerHPF 0.0 DeviceEffectsActive 0.0", cfg_hp_off)
+
     def test_device_default_effects_registry_detection(self):
         from windows_audio import is_device_default_effects_active, get_default_render_guid
         guid = get_default_render_guid()

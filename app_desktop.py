@@ -20,6 +20,8 @@ import threading
 import copy
 import logging
 import tempfile
+import subprocess
+import webbrowser
 from logging.handlers import RotatingFileHandler
 import winreg
 import ctypes
@@ -27,8 +29,10 @@ import customtkinter as ctk
 import psutil
 
 from audio_content import AudioContentMonitor
+from updater import check_github_update, download_installer_asset
 from constants import (
     THEME, DEFAULT_PROFILES, CONFIG_FILE, CUSTOM_PRESETS_FILE, APO_DEFAULT_PATH,
+    APP_VERSION,
     APO_VST_PLUGIN_PATH, APO_VST_PLUGIN_NAME, LOCAL_VST_PLUGIN_PATH,
     DEFAULT_SENSE_PROFILE_ASSIGNMENTS, SENSE_LOCAL_MUSIC_PROCESSES, SENSE_VOICE_PROCESSES, get_asset_dir,
     get_base_dir, get_user_data_dir, resolve_sense_profile,
@@ -178,6 +182,8 @@ class SoniqDesktopApp(ctk.CTk):
         self.auto_yield_oem_effects = True
         self.oem_omnisound_active = False
         self.oem_info = {}
+        self._pending_update_info = None
+        self._update_busy = False
 
         # Initialize Background Services
         self.hotkey_service = GlobalHotkeyManager(self.on_hotkey_triggered)
@@ -645,6 +651,7 @@ class SoniqDesktopApp(ctk.CTk):
                     self.force_full_range,
                     self.device_effects_active,
                     self.engine_mode,
+                    getattr(self, "oem_info", None),
                 )
             else:
                 self.tab_smart.animate_staggered_entrance()
@@ -671,6 +678,7 @@ class SoniqDesktopApp(ctk.CTk):
                     self.force_full_range,
                     self.device_effects_active,
                     self.engine_mode,
+                    getattr(self, "oem_info", None),
                 )
             if self.tab_settings is None:
                 self.tab_settings = SettingsTab(self.tab_settings_parent, self)
@@ -1180,6 +1188,7 @@ class SoniqDesktopApp(ctk.CTk):
                     self.force_full_range,
                     is_dev_fx,
                     self.engine_mode,
+                    self.oem_info,
                 )
             if hasattr(self, "tab_settings") and self.tab_settings:
                 self.tab_settings.update_diagnostics(self.oem_info)
@@ -1674,6 +1683,159 @@ class SoniqDesktopApp(ctk.CTk):
                     self._set_sense_content_analysis(False)
                     self.apply_to_system_audio(profile=self.profiles[self.active_profile_key])
         self.after(0, _toggle)
+
+    def check_for_updates(self):
+        """Check GitHub Releases on demand without any background telemetry."""
+        if getattr(self, "_update_busy", False):
+            return
+        self._update_busy = True
+        if getattr(self, "tab_settings", None):
+            self.tab_settings.set_update_state(
+                "Checking GitHub Releases for updates...",
+                color=THEME["text_dim"],
+                show_install=False,
+                busy=True,
+            )
+
+        def _worker():
+            try:
+                info = check_github_update(current_version=APP_VERSION)
+            except Exception as err:
+                logger.warning("GitHub update check failed: %s", err)
+                def _on_err():
+                    self._update_busy = False
+                    if getattr(self, "tab_settings", None):
+                        self.tab_settings.set_update_state(
+                            f"Update check failed: {err}",
+                            color=THEME["clip_red"],
+                            show_install=False,
+                            busy=False,
+                        )
+                self.after(0, _on_err)
+                return
+
+            def _on_done():
+                self._update_busy = False
+                self._pending_update_info = info
+                if info.status == "update_available":
+                    label = (
+                        f"New v{info.latest_version} build available on GitHub"
+                        if info.is_same_version_tweak
+                        else f"Update available: v{info.latest_version} (current: v{info.current_version})"
+                    )
+                    install_label = "Download & install" if info.asset_url else "Open release"
+                    if getattr(self, "tab_settings", None):
+                        self.tab_settings.set_update_state(
+                            label,
+                            color=THEME["accent_gold"],
+                            show_install=True,
+                            install_text=install_label,
+                            busy=False,
+                        )
+                    self.show_toast("Update available", label, icon="●")
+                else:
+                    if getattr(self, "tab_settings", None):
+                        self.tab_settings.set_update_state(
+                            f"Up to date (v{info.current_version})",
+                            color=THEME["accent_green"],
+                            show_install=False,
+                            busy=False,
+                        )
+                    if hasattr(self, "lbl_status"):
+                        self.lbl_status.configure(
+                            text=f"SONIQ MAX PRO v{info.current_version} is up to date.",
+                            text_color=THEME["accent_green"],
+                        )
+            self.after(0, _on_done)
+
+        threading.Thread(target=_worker, daemon=True).start()
+
+    def install_available_update(self):
+        """Download and launch the verified GitHub setup installer."""
+        info = getattr(self, "_pending_update_info", None)
+        if not info or getattr(self, "_update_busy", False):
+            return
+        if not info.asset_url:
+            webbrowser.open(info.release_url)
+            return
+
+        self._update_busy = True
+        if getattr(self, "tab_settings", None):
+            self.tab_settings.set_update_state(
+                f"Downloading {info.asset_name}...",
+                color=THEME["accent_gold"],
+                show_install=True,
+                install_text="Downloading...",
+                busy=True,
+            )
+
+        def _worker():
+            last_pct = [-1]
+
+            def _progress(downloaded, total):
+                if total > 0:
+                    pct = int((downloaded * 100) / total)
+                    if pct != last_pct[0] and (pct == 100 or pct - last_pct[0] >= 5):
+                        last_pct[0] = pct
+                        self.after(0, lambda p=pct: (
+                            self.tab_settings.set_update_state(
+                                f"Downloading {info.asset_name} ({p}%)...",
+                                color=THEME["accent_gold"],
+                                show_install=True,
+                                install_text=f"{p}%",
+                                busy=True,
+                            )
+                            if getattr(self, "tab_settings", None) else None
+                        ))
+
+            try:
+                setup_path = download_installer_asset(
+                    info.asset_url,
+                    asset_name=info.asset_name,
+                    expected_size=info.asset_size,
+                    progress_cb=_progress,
+                )
+            except Exception as err:
+                logger.warning("Update download failed: %s", err)
+                def _on_err():
+                    self._update_busy = False
+                    if getattr(self, "tab_settings", None):
+                        self.tab_settings.set_update_state(
+                            f"Download failed: {err}",
+                            color=THEME["clip_red"],
+                            show_install=True,
+                            install_text="Retry install",
+                            busy=False,
+                        )
+                self.after(0, _on_err)
+                return
+
+            def _launch():
+                try:
+                    subprocess.Popen([setup_path], close_fds=True)
+                except OSError as err:
+                    self._update_busy = False
+                    if getattr(self, "tab_settings", None):
+                        self.tab_settings.set_update_state(
+                            f"Could not launch installer: {err}",
+                            color=THEME["clip_red"],
+                            show_install=True,
+                            install_text="Retry install",
+                            busy=False,
+                        )
+                    return
+                if getattr(self, "tab_settings", None):
+                    self.tab_settings.set_update_state(
+                        "Installer launched · closing SONIQ MAX to update...",
+                        color=THEME["accent_green"],
+                        show_install=False,
+                        busy=True,
+                    )
+                self.after(250, self.quit_application)
+
+            self.after(0, _launch)
+
+        threading.Thread(target=_worker, daemon=True).start()
 
     def quit_application(self):
         self.running = False

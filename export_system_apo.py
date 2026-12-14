@@ -199,7 +199,12 @@ def generate_apo_config(
     )
     preamp = min(4.0, effective_boost - estimated_peak_gain)
     device_tag = "Headphones" if is_headphone else "Speakers"
-    dev_fx_status = "Enabled (SoniqMax Optimized)" if device_effects_active else "Disabled (Auto-Fallback Limiter & 65Hz HPF Engaged)"
+    if device_effects_active:
+        dev_fx_status = "Enabled (SoniqMax Optimized)"
+    elif is_headphone:
+        dev_fx_status = "Disabled (Auto-Fallback Limiter Engaged; 65Hz HPF Off)"
+    else:
+        dev_fx_status = "Disabled (Auto-Fallback Limiter & 65Hz HPF Engaged)"
 
     lines = [
         f"# SONIQ MAX profile: {preset_name}",

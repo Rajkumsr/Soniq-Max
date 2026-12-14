@@ -204,18 +204,35 @@ class SmartAppTab(ctk.CTkFrame):
         force_full_range=False,
         device_effects_active=True,
         engine_mode="apo",
+        oem_info=None,
     ):
         """Refreshes endpoint labels and shows the 65 Hz HPF bypass only when needed."""
         self.lbl_endpoint_device.configure(text=f"Device: {dev_name}")
         hpf_fallback_active = (not is_hp) and (engine_mode == "direct" or not device_effects_active)
+        fx_label = str((oem_info or {}).get("effect_label") or "").strip()
 
         if is_hp:
-            hp_tag = "Headphones"
-            hp_color = THEME["accent_green"]
-            desc = (
-                "• Mode: Headphones / headset\n"
-                "• No speaker high-pass filter is added (full 20 Hz sub-bass active)"
-            )
+            if device_effects_active:
+                hp_tag = f"Headphones · {fx_label}" if fx_label else "Headphones · Windows effects active"
+                hp_color = THEME["accent_green"]
+                desc = (
+                    "• Mode: Headphones / headset (Windows / OEM effects active; 4 ms limiter yielded)\n"
+                    "• No speaker high-pass filter is added (full 20 Hz sub-bass active)"
+                )
+            elif fx_label:
+                hp_tag = f"Headphones · {fx_label}"
+                hp_color = THEME["accent_green"]
+                desc = (
+                    f"• Mode: Headphones / headset ({fx_label} does not collide; full Soniq Max DSP active)\n"
+                    "• No speaker high-pass filter is added (full 20 Hz sub-bass active)"
+                )
+            else:
+                hp_tag = "Headphones · Full 20 Hz"
+                hp_color = THEME["accent_green"]
+                desc = (
+                    "• Mode: Headphones / headset\n"
+                    "• No speaker high-pass filter is added (full 20 Hz sub-bass active)"
+                )
             if hasattr(self, "btn_toggle_override"):
                 self.btn_toggle_override.pack_forget()
         elif not hpf_fallback_active:
